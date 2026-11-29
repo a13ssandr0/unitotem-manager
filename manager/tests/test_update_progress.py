@@ -558,3 +558,29 @@ def test_the_bar_of_an_uploaded_bundle_says_so(tmp_path, monkeypatch):
         assert any(n['title'] == 'Downloading the update' for n in center.snapshot(['admin']))   # a plain fetch keeps its title
 
     asyncio.run(scenario())
+
+
+def test_the_bundle_title_outlives_the_wait_for_the_result(tmp_path, monkeypatch):
+    center = NotificationCenter(path=tmp_path / 'n.json')
+    answers = feed(monkeypatch, center)
+
+    async def scenario():
+        w = watcher()
+        w.expect('fetch', poll=False)
+        await tick(w, answers, running(name='fetch', phase='write', percent=10))
+        w._expire_expected()                                   # the look-outs ran out while the write goes on
+        await tick(w, answers, running(name='fetch', phase='write', percent=60))
+        (bar,) = center.snapshot(['admin'])
+        assert bar['title'] == 'Installing the update file'
+        await tick(w, answers, idle({'op': 'fetch', 'result': 'ok', 'at': _utc(1)}))
+        assert w._bundle is False
+
+    asyncio.run(scenario())
+
+
+def test_the_wait_ending_with_nothing_seen_forgets_the_bundle(tmp_path, monkeypatch):
+    w = up.UpdateProgress()
+    w._bundle = True
+    w._expected = ('fetch', 0.0)
+    w._expire_expected()
+    assert w._expected is None and w._bundle is False

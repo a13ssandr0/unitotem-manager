@@ -77,13 +77,19 @@ async def run(*args: str) -> dict[str, Any]:
 copy_from: Optional[str] = None
 
 
+bundle_run = False        # the running fetch installs a bundle uploaded from the browser (set by the upload route, cleared by the progress watcher)
+
+
 async def status() -> dict[str, Any]:
     global copy_from
     result = await run('status')
     if not result.get('op'):
         copy_from = None
-    elif copy_from:
-        result['copy_from'] = copy_from
+    else:
+        if copy_from:
+            result['copy_from'] = copy_from
+        if bundle_run:
+            result['bundle'] = True          # the page titles the operation as the installation of the uploaded file
     return result
 
 

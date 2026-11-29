@@ -152,7 +152,15 @@ class UpdateProgress:
         self._last = 0.0
         self._seen: Optional[str] = None       # the operation whose notification is up
         self._expected: Optional[tuple] = None  # (operation, start time) of a run the manager started and the watcher has not seen yet
-        self._bundle = False                    # the running fetch installs an uploaded bundle: the bar says so
+
+    @property
+    def _bundle(self) -> bool:
+        """The running fetch installs an uploaded bundle: the bar and the Updates page say so (the flag is the updater's, it goes out with the status)."""
+        return updater.bundle_run
+
+    @_bundle.setter
+    def _bundle(self, value: bool):
+        updater.bundle_run = value
 
     async def start(self, on_status: OnStatus):
         self._loop = asyncio.get_running_loop()
@@ -181,8 +189,13 @@ class UpdateProgress:
                 await self.refresh()
             except Exception:
                 logger.exception('Update progress failed')
+        self._expire_expected()
+
+    def _expire_expected(self):
+        """The wait for the result is over. The bar keeps saying it is a bundle for as long as the operation runs (it can run for minutes)."""
         self._expected = None
-        self._bundle = False
+        if self._seen is None:
+            self._bundle = False
 
     def stop(self):
         if self._fd is not None and self._loop:
