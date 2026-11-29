@@ -14,7 +14,7 @@ declare module 'vue' {
     AssetPreview: typeof import('./src/components/AssetPreview.vue')['default']
     Callout: typeof import('./src/components/Callout.vue')['default']
     CardColumn: typeof import('./src/components/CardColumn.vue')['default']
-    FirmwareCard: typeof import('./src/components/FirmwareCard.vue')['default']
+    FirmwareGroup: typeof import('./src/components/FirmwareGroup.vue')['default']
     FloatingWindow: typeof import('./src/components/FloatingWindow.vue')['default']
     NavProgress: typeof import('./src/components/NavProgress.vue')['default']
     NotificationMenu: typeof import('./src/components/NotificationMenu.vue')['default']

@@ -68,6 +68,8 @@
           </tbody>
         </v-table>
 
+        <FirmwareGroup v-if="firmwareAllowed" ref="firmware" />
+
         <v-alert v-if="status && status.last_result && status.last_result.result === 'rolled-back'"
                  type="warning" variant="tonal" class="mt-4">
           The last update was rolled back automatically<span v-if="status.last_result.reason">
@@ -103,8 +105,8 @@
         <v-btn
           variant="text"
           color="primary"
-          :prepend-icon="checking ? 'mdi-loading mdi-spin' : 'mdi-refresh'"
-          :disabled="checking || busy || !status || !status.supported"
+          :prepend-icon="checking || firmware?.checking ? 'mdi-loading mdi-spin' : 'mdi-refresh'"
+          :disabled="checking || firmware?.checking || busy || firmware?.busy || !status || !status.supported"
           @click="runCheck"
         >Check updates</v-btn>
         <v-btn
@@ -150,7 +152,6 @@
         >Download</v-btn>
       </v-card-actions>
     </v-card>
-    <FirmwareCard v-if="firmwareAllowed" />
     <v-card v-if="status && status.ab" class="ma-4 mt-0" max-width="600" width="100%" title="Automatic updates">
       <v-card-text>
         <div class="d-flex flex-wrap align-center ga-4">
@@ -214,7 +215,7 @@
 import {computed, onUnmounted, ref, watch} from 'vue'
 import {useDisplay} from 'vuetify'
 import {api, canCall, onApi, onOpen, useApiState} from '@/api'
-import FirmwareCard from '@/components/FirmwareCard.vue'
+import FirmwareGroup from '@/components/FirmwareGroup.vue'
 import ProgressLine from '@/components/ProgressLine.vue'
 import Callout from '@/components/Callout.vue'
 import {bundleErrorText, uploadBundle, uploadState, validBundleName} from '@/utils/bundleUpload.js'
@@ -227,6 +228,7 @@ const {smAndDown, xs} = useDisplay()
 const currentUser = api.Settings.Security.current_user.use()
 // The upload is a bundle install: the same permission as a download
 const canUpload = computed(() => !!currentUser.value?.perms && canCall('Settings/Update/fetch', currentUser.value))
+const firmware = ref(null)             // the firmware group (its check is started and awaited from here)
 const firmwareAllowed = computed(() => !!currentUser.value?.perms && canCall('Settings/Firmware/status', currentUser.value))
 
 // The failure of a command arrives as a window event (base.vue shows the message); this runs `callback` for the target's failures
@@ -379,6 +381,7 @@ function send(command) {
 function runCheck() {
   checking.value = true
   api.Settings.Update.check()
+  firmware.value?.runCheck()           // the Raspberry Pi firmware and EEPROM: the archive, as this button does for the system
 }
 
 // Upload of a bundle: the progress is local until the server pushes the operation (Settings/Update/status)
