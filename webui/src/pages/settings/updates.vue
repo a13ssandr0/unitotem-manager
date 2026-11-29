@@ -219,6 +219,7 @@ import FirmwareGroup from '@/components/FirmwareGroup.vue'
 import ProgressLine from '@/components/ProgressLine.vue'
 import Callout from '@/components/Callout.vue'
 import {bundleErrorText, uploadBundle, uploadState, validBundleName} from '@/utils/bundleUpload.js'
+import {isNewerVersion} from '@/utils/version.js'
 
 // Narrow screens: the slot name gets a row of its own, above the version and the action
 // below 600 px the action is an icon (the text does not fit beside the chips)
@@ -261,23 +262,9 @@ const slots = computed(() => {
 })
 // "Install and restart" only makes sense while there is something left to install: the other slot holds a version NEWER than
 // the running one (a downloaded update). Otherwise the button that switches slot is enough. Same ordering as the updater's vkey.
-function versionParts(v) {
-  return String(v ?? '').replace(/-/g, '.').split('.').map(x => (/^\d+$/.test(x) ? Number(x) : x))
-}
-function isNewer(a, b) {
-  const x = versionParts(a), y = versionParts(b)
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    if (x[i] === y[i]) continue
-    if (x[i] === undefined) return false
-    if (y[i] === undefined) return true
-    if (typeof x[i] === typeof y[i]) return x[i] > y[i]
-    return typeof x[i] === 'string'
-  }
-  return false
-}
 // The warning of a running slot older than the other one stays while an operation runs: the other slot is rewritten meanwhile and reads as empty
 const showOlder = ref(false)
-const newerInOther = computed(() => !!status.value?.other_version && isNewer(status.value.other_version, status.value.current_version))
+const newerInOther = computed(() => !!status.value?.other_version && isNewerVersion(status.value.other_version, status.value.current_version))
 const dialogTitle = computed(() => {
   const other = slotName(status.value?.other_slot)
   if (confirmAction.value === 'apply') return 'Install and restart?'
