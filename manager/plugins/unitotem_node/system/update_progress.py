@@ -152,6 +152,7 @@ class UpdateProgress:
         self._last = 0.0
         self._seen: Optional[str] = None       # the operation whose notification is up
         self._expected: Optional[tuple] = None  # (operation, start time) of a run the manager started and the watcher has not seen yet
+        self._bundle = False                    # the running fetch installs an uploaded bundle: the bar says so
 
     async def start(self, on_status: OnStatus):
         self._loop = asyncio.get_running_loop()
@@ -167,6 +168,7 @@ class UpdateProgress:
         """A run was just started by the manager. A run refused at once (an update that is not newer) ends before the watcher ever sees
         it running: its result, when newer than this call, is told all the same. `name` is the operation of the updater's result."""
         self._expected = (name, time.time() - 2.0)        # the result time has a resolution of a second
+        self._bundle = True
         if poll and self._loop is not None:
             self._loop.create_task(self._watch_expected(), name='update_progress_expect')
 
@@ -180,6 +182,7 @@ class UpdateProgress:
             except Exception:
                 logger.exception('Update progress failed')
         self._expected = None
+        self._bundle = False
 
     def stop(self):
         if self._fd is not None and self._loop:
@@ -231,7 +234,7 @@ class UpdateProgress:
         if op:
             name = progress.get('op') or 'update'
             source = status.get('copy_from') or (copy_source(progress.get('cause'), status.get('slot')) if name == 'repair' else None)
-            title, phase = describe(name, progress.get('phase', ''), status.get('other_slot'), progress.get('cause'), source,
+            title, phase = describe('install-bundle' if self._bundle and name == 'fetch' else name, progress.get('phase', ''), status.get('other_slot'), progress.get('cause'), source,
                                     size_caption(progress))
             percent = -1 if progress.get('percent') is None else progress['percent']
             text = ', '.join(x for x in (phase, f"about {progress['eta_s']} s left" if progress.get('eta_s') else '') if x)
@@ -271,6 +274,7 @@ class UpdateProgress:
         fetch, an install-bundle or a repair, and when its time (`at`, UTC) is known and not older than the bar (`since`)."""
         self._seen = None
         self._expected = None
+        self._bundle = False
         notifications.resolve(KEY)
         result = status.get('last_result') or {}
         op = result.get('op')

@@ -540,3 +540,21 @@ def test_a_seen_run_is_told_by_the_normal_path_and_clears_the_expectation(tmp_pa
     asyncio.run(scenario())
     (result,) = center.snapshot(['admin'])
     assert result['title'] == 'Update downloaded'
+
+
+def test_the_bar_of_an_uploaded_bundle_says_so(tmp_path, monkeypatch):
+    center = NotificationCenter(path=tmp_path / 'n.json')
+    answers = feed(monkeypatch, center)
+
+    async def scenario():
+        w = watcher()
+        w.expect('fetch', poll=False)
+        await tick(w, answers, running(name='fetch', phase='write', percent=40))
+        (bar,) = center.snapshot(['admin'])
+        assert bar['title'] == 'Installing the update file'
+        await tick(w, answers, idle({'op': 'fetch', 'result': 'ok', 'at': _utc(1)}))
+        w2 = watcher()
+        await tick(w2, answers, running(name='fetch', phase='download', percent=40))
+        assert any(n['title'] == 'Downloading the update' for n in center.snapshot(['admin']))   # a plain fetch keeps its title
+
+    asyncio.run(scenario())
