@@ -83,6 +83,20 @@ async def status() -> dict[str, Any]:
 
 CHECK_SOURCES = ('system', 'archive')
 
+_auto_checked = False   # one automatic check per start of the manager (a boot or an update restarts it)
+
+
+def should_check(status: dict[str, Any]) -> bool:
+    """The card always knows what the running system offers: when no check is cached (the cache is in /run: a boot or an update empties
+    it), one check against the system image is made without anybody asking. It is made once per start of the manager, whatever it finds,
+    so that a check that fails is not repeated at every status."""
+    global _auto_checked
+    if _auto_checked or status.get('supported') is not True or status.get('op') or status.get('error') \
+            or status.get('checked_at') is not None:
+        return False
+    _auto_checked = True
+    return True
+
 
 async def check(source: str = 'system') -> dict[str, Any]:
     """Looks for newer firmware files and EEPROM images in the given source (the system image or the archive)."""

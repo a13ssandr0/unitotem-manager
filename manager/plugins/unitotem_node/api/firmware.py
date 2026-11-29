@@ -9,6 +9,7 @@ POLL_INTERVAL = 2  # seconds, only while an operation is running
 
 class Firmware(WSAPIBase):
     _poller: asyncio.Task | None = None
+    _auto: asyncio.Task | None = None
 
     async def _poll(self):
         """Pushes the status to every client while the helper reports an operation in progress."""
@@ -23,10 +24,17 @@ class Firmware(WSAPIBase):
         if Firmware._poller is None or Firmware._poller.done():
             Firmware._poller = asyncio.get_running_loop().create_task(self._poll(), name='firmware_poll')
 
+    async def _auto_check(self):
+        """The check against the system image that nobody asked for (see firmware.should_check); the page gets the new status pushed."""
+        await firmware.check('system')
+        await self.ws.broadcast('Settings/Firmware/status', status=await firmware.status())
+
     async def status(self):
         status = await firmware.status()
         if status.get('op'):
             self._start_polling()
+        elif firmware.should_check(status):
+            Firmware._auto = asyncio.get_running_loop().create_task(self._auto_check(), name='firmware_auto_check')
         return WSBroadcast(status=status)
 
     async def check(self, source: str = 'system'):

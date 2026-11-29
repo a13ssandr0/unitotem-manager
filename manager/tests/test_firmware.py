@@ -186,7 +186,7 @@ def test_no_polling_when_nothing_runs(api, monkeypatch):
     instance, ws = api
 
     async def status():
-        return {'supported': True, 'op': None}
+        return {'supported': True, 'op': None, 'checked_at': 5}     # a check is cached: no automatic one either
 
     monkeypatch.setattr(firmware, 'status', status)
 
@@ -615,3 +615,54 @@ def test_apply_without_a_check_says_so_in_a_short_sentence():
     assert data['error_code'] == 'no-check' and data['error'] == 'Check first' and data['returncode'] == 10
     kept = firmware.parse_output(10, '{"error":"Run a check","error_code":"no-check"}')
     assert kept['error'] == 'Run a check'
+
+
+# ── the check against the system image that is made by itself ────────────────
+
+@pytest.fixture(autouse=True)
+def _fresh_auto_check(monkeypatch):
+    monkeypatch.setattr(firmware, '_auto_checked', False)
+
+
+def test_a_status_without_a_cached_check_asks_for_one_once():
+    status = {'supported': True, 'op': None, 'error': None, 'checked_at': None}
+    assert firmware.should_check(status) is True
+    assert firmware.should_check(status) is False              # once per start of the manager, whatever the check finds
+
+
+@pytest.mark.parametrize('status', [
+    {'supported': True, 'op': None, 'error': None, 'checked_at': 5},
+    {'supported': True, 'op': 'apply', 'error': None, 'checked_at': None},
+    {'supported': True, 'op': None, 'error': 'x', 'checked_at': None},
+    {'supported': False},
+    {'kind': 'none'},
+])
+def test_no_automatic_check_when_there_is_one_or_the_state_is_not_quiet(status):
+    assert firmware.should_check(status) is False
+
+
+def test_the_status_call_starts_the_automatic_check_and_pushes_its_result(api, monkeypatch):
+    instance, ws = api
+    calls = []
+    state = {'checked_at': None}
+
+    async def status():
+        return {'supported': True, 'op': None, 'error': None, 'checked_at': state['checked_at']}
+
+    async def check(source='system'):
+        calls.append(source)
+        state['checked_at'] = 7
+        return {'checked': True}
+
+    monkeypatch.setattr(firmware, 'status', status)
+    monkeypatch.setattr(firmware, 'check', check)
+
+    async def scenario():
+        reply = await instance.status()
+        assert reply is not None
+        await api_firmware.Firmware._auto
+        await instance.status()                                  # a cached check now: nothing more to do
+
+    asyncio.run(scenario())
+    assert calls == ['system']
+    assert [kw['status']['checked_at'] for name, kw in ws.sent if name == 'Settings/Firmware/status'] == [7]

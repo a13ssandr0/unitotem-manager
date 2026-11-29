@@ -57,21 +57,11 @@
         color="primary"
         :size="xs ? 'small' : 'default'"
         :icon="xs"
-        :prepend-icon="xs ? undefined : checkIcon('system')"
-        title="Compare with this system"
-        :disabled="checking || busy"
-        @click="runCheck('system')"
-      ><v-icon v-if="xs" :icon="checkIcon('system')"></v-icon><template v-else>Check</template></v-btn>
-      <v-btn
-        variant="text"
-        color="primary"
-        :size="xs ? 'small' : 'default'"
-        :icon="xs"
-        :prepend-icon="xs ? undefined : checkIcon('archive', 'mdi-cloud-download')"
+        :prepend-icon="xs ? undefined : checkIcon"
         title="Compare with the Raspberry Pi archive"
         :disabled="checking || busy"
-        @click="runCheck('archive')"
-      ><v-icon v-if="xs" :icon="checkIcon('archive', 'mdi-cloud-download')"></v-icon><template v-else>Check online</template></v-btn>
+        @click="runCheck"
+      ><v-icon v-if="xs" :icon="checkIcon"></v-icon><template v-else>Check updates</template></v-btn>
       <v-btn
         variant="text"
         color="primary"
@@ -170,20 +160,14 @@ const phaseNames = {fetch: 'downloading', verify: 'verifying', stage: 'preparing
 const phaseName = computed(() => phaseNames[status.value?.phase] ?? status.value?.phase ?? '')
 const opTitle = computed(() => (status.value?.op === 'check' ? 'Checking firmware' : 'Updating firmware'))
 
-// "system": the boot files of the running system; "archive": the online archive
-const checkSource = ref(null)
-function runCheck(source) {
+// What the running system carries is compared by the node by itself; the button looks in the Raspberry Pi archive for newer files
+function runCheck() {
   checking.value = true
   applyError.value = ''
-  checkSource.value = source
   checkedBefore.value = status.value?.checked_at ?? null
-  api.Settings.Firmware.check({source})
+  api.Settings.Firmware.check({source: 'archive'})
 }
-// The spinner shows on the button that started the check (or on both while the server reports a check)
-function checkIcon(source, idle = 'mdi-refresh') {
-  const running = (checking.value || status.value?.op === 'check') && (checkSource.value === source || checkSource.value === null)
-  return running ? 'mdi-loading mdi-spin' : idle
-}
+const checkIcon = computed(() => (checking.value || status.value?.op === 'check') ? 'mdi-loading mdi-spin' : 'mdi-refresh')
 // The chip names where the offered update comes from; the firmware row is preferred when both offer one
 const sourceNames = {system: 'System', archive: 'Online'}
 const filesSource = computed(() => (files.value?.update === true ? (sourceNames[files.value.source] ?? '') : ''))
