@@ -2,15 +2,15 @@
 What the updater is doing, told to everybody without anybody asking.
 
 `unitotem-update` writes its progress to ONE file, /run/unitotem-update.progress (one JSON line, replaced atomically), for every long
-operation: a download (`fetch`), a `repair` of the other slot (a copy of the running system, started by the updater itself after a boot,
-nobody here asked for it) and the rest. Watching that file (inotify on /run, no polling) is how the web UI learns about an operation it
-did not start:
+operation: a download (`fetch`), an update bundle installed from the browser (`install-bundle`), a `repair` of the other slot (a copy
+of the running system, started by the updater itself after a boot, nobody here asked for it) and the rest. Watching that file (inotify
+on /run, no polling) is how the web UI learns about an operation it did not start:
 
  * the Updates page gets the status pushed (`Settings/Update/status`), so its progress bar moves;
- * a PERSISTENT notification with a progress bar (`update.progress`, in the bell, level `error`: the highest level, a slot write must not
-   go unnoticed) lives as long as the operation runs and cannot be dismissed meanwhile;
+ * a PERSISTENT notification with a progress bar (`update.progress`, in the bell, level `error`: the highest level, a slot write
+   must not go unnoticed) lives as long as the operation runs and cannot be dismissed meanwhile;
  * when it ends the bar goes away, and what came of it is told once: a failure as `update.failed` (error), a repair as `update.repaired`
-   (info), a download as `update.fetched` (info).
+   (info), a download or a bundle install as `update.fetched` (info).
 
 The file is only a hint of where to look: whether an operation is really running is what `status` says (`op`), because the file stays
 in /run after the operation ended, and the updater being killed leaves a "running" file behind. The updater releases its lock after the
@@ -113,7 +113,8 @@ def describe(op: str, phase: str, slot: Optional[str], cause: Optional[str] = No
         title = what + (' after damage' if cause and (cause in DAMAGED or cause.startswith('bootfile:')) else
                         ' (incomplete system)' if cause == 'empty' else '')
         return title, phase_text(op, phase, size)
-    titles = {'fetch': 'Downloading the update', 'apply': 'Installing the update', 'rollback': 'Going back to the previous version'}
+    titles = {'fetch': 'Downloading the update', 'install-bundle': 'Installing the update file', 'apply': 'Installing the update',
+              'rollback': 'Going back to the previous version'}
     return titles.get(op, f'Update: {op}'), phase_text(op, phase, size)
 
 
@@ -240,14 +241,14 @@ class UpdateProgress:
         """The operation is over: the bar goes, and what came of it is told once.
 
         `name` is the operation the bar was raised for, None after a manager restart. Then the last result is told only when it is a
-        fetch or a repair, and when its time (`at`, UTC) is known and not older than the bar (`since`)."""
+        fetch, an install-bundle or a repair, and when its time (`at`, UTC) is known and not older than the bar (`since`)."""
         self._seen = None
         notifications.resolve(KEY)
         result = status.get('last_result') or {}
         op = result.get('op')
         if name is None:
             at = result_time(result.get('at'))
-            if op not in ('fetch', 'repair') or (since is not None and at is not None and at < since):
+            if op not in ('fetch', 'install-bundle', 'repair') or (since is not None and at is not None and at < since):
                 return
             name = op
         if op != name:
@@ -273,7 +274,7 @@ class UpdateProgress:
                     notifications.notify('update.repaired', 'info', f'Slot {slot} rebuilt' if slot else 'Slot rebuilt',
                                          'The other system slot was rebuilt from the running one' + (f' because {why}.' if why else '.'),
                                          source='updates', audience='admin', link='/settings/updates')
-            elif name == 'fetch':
+            elif name in ('fetch', 'install-bundle'):
                 version = updater.availability.get('version')
                 notifications.notify('update.fetched', 'info', 'Update downloaded',
                                      f'Version {version} is ready to install' if version else 'The update is ready to install.',

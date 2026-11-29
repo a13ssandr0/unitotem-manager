@@ -106,6 +106,15 @@ async def fetch(force: bool = False) -> dict[str, Any]:
     return await run('fetch', *(['--force'] if force else []))
 
 
+# Where an uploaded update bundle is received (plugins/unitotem_node/update_upload.py). Tests redirect it.
+UPLOAD_DIR = '/var/lib/unitotem-update/upload'
+
+
+async def install_bundle(path: str) -> dict[str, Any]:
+    """Installs a signed update bundle received from the browser; detached like fetch. The updater deletes the file when it ends."""
+    return await run('install-bundle', path)
+
+
 async def apply(reboot: bool = True) -> dict[str, Any]:
     return await run('apply', *(['--reboot'] if reboot else []))
 

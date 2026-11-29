@@ -29,8 +29,8 @@ class Firmware(WSAPIBase):
             self._start_polling()
         return WSBroadcast(status=status)
 
-    async def check(self):
-        result = await firmware.check()
+    async def check(self, source: str = 'system'):
+        result = await firmware.check(source)
         await self.ws.broadcast('Settings/Firmware/status', status=await firmware.status())
         return WSBroadcast(check=result)
 

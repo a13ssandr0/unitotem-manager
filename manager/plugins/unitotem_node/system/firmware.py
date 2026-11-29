@@ -43,6 +43,8 @@ def parse_output(returncode: int, stdout: str) -> dict[str, Any]:
     data['returncode'] = returncode
     if returncode in DEFAULT_ERRORS and 'error' not in data:
         data['error'], data['error_code'] = DEFAULT_ERRORS[returncode]
+    if data.get('error_code') == 'no-check' and not data.get('error'):
+        data['error'] = 'Check first'
     return data
 
 
@@ -79,8 +81,14 @@ async def status() -> dict[str, Any]:
     return result
 
 
-async def check() -> dict[str, Any]:
-    return await run('check')
+CHECK_SOURCES = ('system', 'archive')
+
+
+async def check(source: str = 'system') -> dict[str, Any]:
+    """Looks for newer firmware files and EEPROM images in the given source (the system image or the archive)."""
+    if source not in CHECK_SOURCES:
+        return {'supported': True, 'error': 'source is system or archive', 'error_code': 'bad-argument'}
+    return await run('check', '--source', source)
 
 
 async def apply(files: bool = True, eeprom: bool = True) -> dict[str, Any]:

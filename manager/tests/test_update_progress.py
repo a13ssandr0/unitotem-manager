@@ -454,3 +454,20 @@ def test_a_copy_is_told_by_its_cause_and_the_running_slot():
     for cause in ('label', 'fsck', 'mount', 'empty', 'bootfile:kernel8.img'):
         assert up.copy_source(cause, 'A') is None
     assert up.phase_text('repair', 'write') == '' and up.phase_text('fetch', 'write') == 'Writing'
+
+
+def test_an_installed_bundle_is_titled_and_told_like_a_download(tmp_path, monkeypatch):
+    center = NotificationCenter(path=tmp_path / 'n.json')
+    answers = feed(monkeypatch, center)
+    monkeypatch.setitem(up.updater.availability, 'version', '2026.12.1')
+
+    async def scenario():
+        w = watcher()
+        await tick(w, answers, running(name='install-bundle', phase='download', percent=50))
+        await tick(w, answers, idle({'op': 'install-bundle', 'result': 'ok'}))
+
+    asyncio.run(scenario())
+    assert up.describe('install-bundle', 'verify', 'B')[0] == 'Installing the update file'
+    (result,) = center.snapshot(['admin'])
+    assert result['title'] == 'Update downloaded' and result['level'] == 'info'
+    assert result['text'] == 'Version 2026.12.1 is ready to install'

@@ -10,6 +10,7 @@
             </td>
             <td class="row-state text-right">
               <v-chip v-if="files?.update === true" size="x-small" color="primary">Update available</v-chip>
+              <v-chip v-if="filesSource" size="x-small" variant="tonal" class="ml-1">{{ filesSource }}</v-chip>
               <v-chip v-else-if="files?.update === false" size="x-small" color="green">Up to date</v-chip>
             </td>
           </tr>
@@ -21,6 +22,7 @@
             <td class="row-state text-right">
               <v-chip v-if="eeprom.pending" size="x-small" color="warning">Restart pending</v-chip>
               <v-chip v-else-if="eeprom.update === true" size="x-small" color="primary">Update available</v-chip>
+              <v-chip v-if="eepromSource" size="x-small" variant="tonal" class="ml-1">{{ eepromSource }}</v-chip>
               <v-chip v-else-if="eeprom.update === false" size="x-small" color="green">Up to date</v-chip>
             </td>
           </tr>
@@ -60,10 +62,23 @@
       <v-btn
         variant="text"
         color="primary"
-        :prepend-icon="checking || status.op === 'check' ? 'mdi-loading mdi-spin' : 'mdi-refresh'"
+        :size="xs ? 'small' : 'default'"
+        :icon="xs"
+        :prepend-icon="xs ? undefined : checkIcon('system')"
+        title="Check"
         :disabled="checking || busy"
-        @click="runCheck"
-      >Check</v-btn>
+        @click="runCheck('system')"
+      ><v-icon v-if="xs" :icon="checkIcon('system')"></v-icon><template v-else>Check</template></v-btn>
+      <v-btn
+        variant="text"
+        color="primary"
+        :size="xs ? 'small' : 'default'"
+        :icon="xs"
+        :prepend-icon="xs ? undefined : checkIcon('archive', 'mdi-cloud-download')"
+        title="Check online"
+        :disabled="checking || busy"
+        @click="runCheck('archive')"
+      ><v-icon v-if="xs" :icon="checkIcon('archive', 'mdi-cloud-download')"></v-icon><template v-else>Check online</template></v-btn>
       <v-btn
         variant="text"
         color="primary"
@@ -105,7 +120,11 @@
 
 <script setup>
 import {computed, onUnmounted, ref, watch} from 'vue'
+import {useDisplay} from 'vuetify'
 import {api, canCall, onOpen, useApiState} from '@/api'
+
+// Below 600 px the check buttons are icons (the text does not fit beside the others)
+const {xs} = useDisplay()
 
 // The failure of a command arrives as a window event (base.vue shows the message); this runs `callback` for the target's failures
 function onApiError(target, callback) {
@@ -133,9 +152,11 @@ const filesText = computed(() => {
 const eeprom = computed(() => status.value?.eeprom ?? null)
 const blockers = computed(() => status.value?.blockers ?? [])
 // The helper's failures are text, a failed operation is {error, error_code}: both are shown as the text
+const applyError = ref('')
+api.Settings.Firmware.apply.on(data => { applyError.value = data.result?.error ?? '' })
 const errorText = computed(() => {
   const error = status.value?.error
-  return typeof error === 'string' ? error : (error?.error ?? '')
+  return (typeof error === 'string' ? error : (error?.error ?? '')) || applyError.value
 })
 const busy = computed(() => !!status.value?.op)
 // The EEPROM is only applied when it is not staged already (`pending` is a restart that finishes it)
@@ -155,11 +176,24 @@ const phaseNames = {fetch: 'downloading', verify: 'verifying', stage: 'preparing
 const phaseName = computed(() => phaseNames[status.value?.phase] ?? status.value?.phase ?? '')
 const opTitle = computed(() => (status.value?.op === 'check' ? 'Checking firmware' : 'Updating firmware'))
 
-function runCheck() {
+// "system": the boot files of the running system; "archive": the online archive
+const checkSource = ref(null)
+function runCheck(source) {
   checking.value = true
+  applyError.value = ''
+  checkSource.value = source
   checkedBefore.value = status.value?.checked_at ?? null
-  api.Settings.Firmware.check()
+  api.Settings.Firmware.check({source})
 }
+// The spinner shows on the button that started the check (or on both while the server reports a check)
+function checkIcon(source, idle = 'mdi-refresh') {
+  const running = (checking.value || status.value?.op === 'check') && (checkSource.value === source || checkSource.value === null)
+  return running ? 'mdi-loading mdi-spin' : idle
+}
+// The chip names where the offered update comes from; the firmware row is preferred when both offer one
+const sourceNames = {system: 'System', archive: 'Online'}
+const filesSource = computed(() => (files.value?.update === true ? (sourceNames[files.value.source] ?? '') : ''))
+const eepromSource = computed(() => (files.value?.update !== true && eeprom.value?.update === true ? (sourceNames[eeprom.value.source] ?? '') : ''))
 // The check is done when the pushed status carries a new check time
 watch(() => status.value?.checked_at, (at) => {
   if (checking.value && at !== checkedBefore.value) checking.value = false
@@ -170,6 +204,7 @@ onOpen(() => { checking.value = false })
 
 function applyUpdate() {
   confirmDialog.value = false
+  applyError.value = ''
   api.Settings.Firmware.apply({files: applyFiles.value, eeprom: applyEeprom.value, restart: canRestart.value})
 }
 

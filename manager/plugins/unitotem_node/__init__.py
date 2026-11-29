@@ -339,7 +339,8 @@ def _routers():
     from .terminal import router
     from .vnc import router as vnc_router
     from .devtools import router as devtools_router
-    return (router, vnc_router, devtools_router)
+    from .update_upload import router as update_upload_router
+    return (router, vnc_router, devtools_router, update_upload_router)
 
 
 PLUGIN = Plugin(

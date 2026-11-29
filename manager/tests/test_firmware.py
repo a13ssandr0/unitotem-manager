@@ -206,7 +206,7 @@ def test_apply_starts_polling_and_check_pushes_the_new_status(api, monkeypatch):
         seen.append((files, eeprom))
         return {'started': True, 'op': 'apply', 'files': files, 'eeprom': eeprom}
 
-    async def check():
+    async def check(source='system'):
         return {'checked': True, 'files': {'update': True}}
 
     async def status():
@@ -566,3 +566,52 @@ def test_power_reboot_goes_through_restart(monkeypatch):
     monkeypatch.setattr(restart_module, 'restart', restart)
     asyncio.run(api_power.Power.reboot())
     assert calls == [True]
+
+
+# ── the source argument of check ─────────────────────────────────────────────
+
+class _Proc:
+    returncode = 0
+
+    async def communicate(self):
+        return (b'{"checked": true}\n', b'')
+
+
+def _record_exec(monkeypatch):
+    argv_seen = []
+
+    async def fake_exec(*argv, **kwargs):
+        argv_seen.append(argv)
+        return _Proc()
+
+    monkeypatch.setattr(asyncio, 'create_subprocess_exec', fake_exec)
+    return argv_seen
+
+
+@pytest.mark.parametrize('source', ['system', 'archive'])
+def test_check_passes_a_known_source_to_the_helper(monkeypatch, source):
+    argv_seen = _record_exec(monkeypatch)
+    result = asyncio.run(firmware.check(source))
+    assert argv_seen == [(firmware.FIRMWARE, '--json', 'check', '--source', source)]
+    assert result['checked'] is True
+
+
+def test_check_defaults_to_the_system_source(monkeypatch):
+    argv_seen = _record_exec(monkeypatch)
+    asyncio.run(firmware.check())
+    assert argv_seen == [(firmware.FIRMWARE, '--json', 'check', '--source', 'system')]
+
+
+@pytest.mark.parametrize('source', ['', 'SYSTEM', '../archive', '--source', None, ['system'], 'system archive'])
+def test_check_refuses_any_other_source_without_running_the_helper(monkeypatch, source):
+    argv_seen = _record_exec(monkeypatch)
+    result = asyncio.run(firmware.check(source))
+    assert argv_seen == []
+    assert result == {'supported': True, 'error': 'source is system or archive', 'error_code': 'bad-argument'}
+
+
+def test_apply_without_a_check_says_so_in_a_short_sentence():
+    data = firmware.parse_output(10, '{"error_code":"no-check"}')
+    assert data['error_code'] == 'no-check' and data['error'] == 'Check first' and data['returncode'] == 10
+    kept = firmware.parse_output(10, '{"error":"Run a check","error_code":"no-check"}')
+    assert kept['error'] == 'Run a check'

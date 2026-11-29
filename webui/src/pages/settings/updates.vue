@@ -82,6 +82,15 @@
           <div v-if="sizeCaption" class="text-caption mt-1">{{ sizeCaption }}</div>
         </div>
 
+        <div v-if="uploading" class="mt-4 update-progress">
+          <div class="mb-1">
+            Uploading<span v-if="uploadCaption">: {{ uploadCaption }}</span>
+          </div>
+          <v-progress-linear :model-value="uploadPercent" height="14" color="primary" rounded>
+            <small>{{ Math.round(uploadPercent) }}%</small>
+          </v-progress-linear>
+        </div>
+
         <v-alert v-if="message" :type="message.type" variant="tonal" class="mt-4">{{ message.text }}</v-alert>
 
         <v-alert v-if="check && check.error" type="error" variant="tonal" class="mt-4">
@@ -108,6 +117,16 @@
           :disabled="checking || busy || !status || !status.supported"
           @click="runCheck"
         >Check updates</v-btn>
+        <v-btn
+          variant="text"
+          color="primary"
+          :size="xs ? 'small' : 'default'"
+          :icon="xs"
+          :prepend-icon="xs ? undefined : 'mdi-upload'"
+          title="Upload"
+          :disabled="uploading || busy || !canUpload"
+          @click="fileInput?.click()"
+        ><v-icon v-if="xs" icon="mdi-upload"></v-icon><template v-else>Upload</template></v-btn>
         <v-btn
           variant="text"
           color="warning"
@@ -190,6 +209,7 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+    <input ref="fileInput" type="file" accept=".update" hidden @change="onFileChosen">
   </div>
 </template>
 
@@ -205,6 +225,7 @@ import {computed, onUnmounted, ref} from 'vue'
 import {useDisplay} from 'vuetify'
 import {api, canCall, onApi, onOpen, useApiState} from '@/api'
 import FirmwareCard from '@/components/FirmwareCard.vue'
+import {bundleErrorText, uploadBundle, validBundleName} from '@/utils/bundleUpload.js'
 
 // Narrow screens: the slot name gets a row of its own, above the version and the action
 // below 600 px the action is an icon (the text does not fit beside the chips)
@@ -212,6 +233,8 @@ const {smAndDown, xs} = useDisplay()
 
 // The firmware card subscribes to its status only for a user who may read it
 const currentUser = api.Settings.Security.current_user.use()
+// The upload is a bundle install: the same permission as a download
+const canUpload = computed(() => !!currentUser.value?.perms && canCall('Settings/Update/fetch', currentUser.value))
 const firmwareAllowed = computed(() => !!currentUser.value?.perms && canCall('Settings/Firmware/status', currentUser.value))
 
 // The failure of a command arrives as a window event (base.vue shows the message); this runs `callback` for the target's failures
@@ -314,7 +337,8 @@ const progressTitle = computed(() => {
   const p = progress.value
   const s = status.value
   const other = slotName(s?.other_slot)
-  const titles = {fetch: 'Downloading the update', apply: 'Installing the update', rollback: 'Going back to the previous version'}
+  // an installed bundle runs the same steps as a download: the same title
+  const titles = {fetch: 'Downloading the update', 'install-bundle': 'Downloading the update', apply: 'Installing the update', rollback: 'Going back to the previous version'}
   if (!p) return 'Working'
   if (p.op !== 'repair') return titles[p.op] ?? 'Working'
   // a repair the node started after a boot has no copy_from: an absent or first-boot cause is a plain copy of the running slot
@@ -361,6 +385,49 @@ function runCheck() {
   checking.value = true
   api.Settings.Update.check()
 }
+
+// Upload of a bundle: the progress is local until the server pushes the operation (Settings/Update/status)
+const fileInput = ref(null)
+const uploading = ref(false)
+const uploadProgress = ref({bytes: 0, total: 0})
+let uploadJob = null
+const uploadPercent = computed(() => {
+  const {bytes, total} = uploadProgress.value
+  return total > 0 ? Math.min(100, (bytes / total) * 100) : 0
+})
+const uploadCaption = computed(() => {
+  const {bytes, total} = uploadProgress.value
+  return total > 0 ? `${Math.round(bytes / MB)} / ${Math.round(total / MB)} MB` : ''
+})
+async function onFileChosen(event) {
+  const file = event.target.files?.[0]
+  event.target.value = '' // the same file can be chosen again
+  if (!file) return
+  if (!validBundleName(file.name)) {
+    message.value = {type: 'error', text: bundleErrorText('bad-name')}
+    return
+  }
+  message.value = null
+  uploading.value = true
+  uploadProgress.value = {bytes: 0, total: file.size}
+  uploadJob = uploadBundle(file, p => { uploadProgress.value = p })
+  try {
+    const reply = await uploadJob.promise
+    // {started: true, ...} is the success: the pushed status shows the new version
+    if (reply.error || reply.error_code) {
+      message.value = {
+        type: reply.error_code === 'busy' ? 'warning' : 'error',
+        text: bundleErrorText(reply.error_code, reply.error),
+      }
+    }
+  } catch {
+    // aborted when the page is left
+  } finally {
+    uploading.value = false
+    uploadJob = null
+  }
+}
+onUnmounted(() => uploadJob?.abort())
 
 onApi('Settings/Update/check', data => {
   check.value = data.check
