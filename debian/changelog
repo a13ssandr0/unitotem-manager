@@ -1,3 +1,9 @@
+unitotem-manager (2026.12~dev9) stable; urgency=medium
+
+  * Manual update upload, firmware and EEPROM checked against the running system
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Sun, 29 Nov 2026 03:33:32 +0100
+
 unitotem-manager (2026.12~dev8) stable; urgency=medium
 
   * Raspberry Pi card: firmware version, one restart
