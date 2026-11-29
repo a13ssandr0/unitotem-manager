@@ -7,8 +7,8 @@
         <div class="toast-text">
           <div class="text-subtitle-2 text-wrap">{{ t.n.title }}</div>
           <div v-if="t.n.text" class="text-body-2 text-medium-emphasis text-wrap">{{ t.n.text }}</div>
-          <v-progress-linear v-if="t.n.progress != null" class="mt-1" height="6" rounded color="primary"
-                             :indeterminate="t.n.progress < 0" :model-value="Math.max(t.n.progress, 0)"></v-progress-linear>
+          <ProgressLine v-if="t.n.progress != null" class="mt-2" :percent="t.n.progress < 0 ? null : t.n.progress"
+                        :show-value="false"></ProgressLine>
           <div v-if="t.n.actions.length" class="mt-1">
             <v-btn v-for="a in t.n.actions" :key="a.id" size="small" variant="text" color="primary"
                    @click.stop="runAction(t.n, a); close(t.id)">{{ a.label || a.id }}</v-btn>
@@ -29,6 +29,7 @@ import {computed, onUnmounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {api} from '@/api'
 import {activate, runAction} from '@/notifications'
+import ProgressLine from '@/components/ProgressLine.vue'
 
 const MAX_SHOWN = 4
 const router = useRouter()
@@ -86,7 +87,7 @@ watch(items, (list) => {
   for (const n of list) {
     const before = seen.get(n.id)
     // new, or changed in what it says (not a progress bar moving, and not something that was only marked read)
-    if (baseline && !n.read && (!before || before.title !== n.title || (n.progress == null && n.updated > before.updated))) show(n)
+    if (baseline && !n.read && n.progress == null && (!before || before.title !== n.title || (n.progress == null && n.updated > before.updated))) show(n)
     seen.set(n.id, {title: n.title, updated: n.updated})
   }
   baseline = true

@@ -1,5 +1,10 @@
 // Upload of an update bundle: the name check, the reply texts and the XHR wrapper. Pure apart from uploadBundle.
 
+import {reactive} from 'vue'
+
+// The upload in progress, for the navbar (the server knows nothing of it until the body is complete)
+export const uploadState = reactive({active: false, percent: 0})
+
 // The same pattern the server accepts for a bundle name
 const BUNDLE_NAME = /^unitotem-[0-9A-Za-z.+~-]{1,64}\.update$/
 

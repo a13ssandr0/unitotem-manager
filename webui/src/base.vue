@@ -2,8 +2,9 @@
   <v-app>
     <v-app-bar app clipped-left :class="connected ? 'app-bar-border' : 'app-bar-border-disconnected'">
       <v-app-bar-nav-icon @click.stop="drawer = !drawer"></v-app-bar-nav-icon>
-      <v-toolbar-title class="app-bar-title">UniTotem @ {{ hostname }}</v-toolbar-title>
+      <v-toolbar-title class="app-bar-title d-none d-sm-block">UniTotem @ {{ hostname }}</v-toolbar-title>
       <v-spacer></v-spacer>
+      <NavProgress />
       <v-btn v-if="hasTerminal" icon title="Terminal" @click="terminalOpen = true">
         <v-icon>mdi-console</v-icon>
       </v-btn>
@@ -12,32 +13,31 @@
       </v-btn>
       <NotificationMenu />
       <NotificationToasts />
-      <v-btn icon @click="cycleTheme">
-        <v-icon>{{ themeIcon }}</v-icon>
-      </v-btn>
-      <v-btn v-if="allowed('Power/reboot')" icon @click="rebootDialog = true">
-        <v-icon>mdi-restart</v-icon>
-      </v-btn>
-      <v-btn v-if="allowed('Power/suspend')" icon title="Suspend and wake up later" @click="suspendDialog = true">
-        <v-icon>mdi-power-sleep</v-icon>
-      </v-btn>
-      <v-btn v-if="allowed('Power/poweroff')" icon @click="powerOffDialog = true">
-        <v-icon>mdi-power</v-icon>
-      </v-btn>
-
-      <v-menu offset-y>
+      <v-menu offset-y v-model="userMenu" :close-on-content-click="false">
         <template v-slot:activator="{ props }">
           <v-btn v-bind="props" class="text-none app-bar-button">
             {{ logged_user.name }}
             <v-icon end>mdi-menu-down</v-icon>
           </v-btn>
         </template>
-        <v-list>
-          <v-list-item>
-            <v-btn prepend-icon="mdi-logout" variant="text" :href="'/logout'" @click="terminalOpen = false; vncOpen = false">
-              Logout
-            </v-btn>
+        <v-list class="user-menu">
+          <v-list-item class="user-menu-theme">
+            <v-btn-toggle v-model="themeMode" mandatory divided density="comfortable" variant="outlined" color="primary" class="d-flex">
+              <v-btn value="light" title="Light" aria-label="Light theme" class="flex-grow-1"><v-icon>mdi-weather-sunny</v-icon></v-btn>
+              <v-btn value="auto" title="Automatic" aria-label="Automatic theme" class="flex-grow-1"><v-icon>mdi-brightness-auto</v-icon></v-btn>
+              <v-btn value="dark" title="Dark" aria-label="Dark theme" class="flex-grow-1"><v-icon>mdi-weather-night</v-icon></v-btn>
+            </v-btn-toggle>
           </v-list-item>
+          <v-divider v-if="allowed('Power/reboot') || allowed('Power/suspend') || allowed('Power/poweroff')"></v-divider>
+          <v-list-item v-if="allowed('Power/reboot')" prepend-icon="mdi-restart" title="Restart"
+                       @click="userMenu = false; rebootDialog = true"></v-list-item>
+          <v-list-item v-if="allowed('Power/suspend')" prepend-icon="mdi-power-sleep" title="Suspend"
+                       @click="userMenu = false; suspendDialog = true"></v-list-item>
+          <v-list-item v-if="allowed('Power/poweroff')" prepend-icon="mdi-power" title="Power off"
+                       @click="userMenu = false; powerOffDialog = true"></v-list-item>
+          <v-divider></v-divider>
+          <v-list-item prepend-icon="mdi-logout" title="Logout" :href="'/logout'"
+                       @click="terminalOpen = false; vncOpen = false"></v-list-item>
         </v-list>
       </v-menu>
     </v-app-bar>
@@ -141,6 +141,7 @@ import TerminalWindow from '@/components/TerminalWindow.vue'
 import VncWindow from '@/components/VncWindow.vue'
 import WindowTaskbar from '@/components/WindowTaskbar.vue'
 import SuspendDialog from '@/components/SuspendDialog.vue'
+import NavProgress from '@/components/NavProgress.vue'
 import NotificationMenu from '@/components/NotificationMenu.vue'
 import NotificationToasts from '@/components/NotificationToasts.vue'
 import {api, attach, canCall, dispatch, initialCommands, loadSchema, notifyOpen, send} from '@/api'
@@ -154,15 +155,7 @@ const route = useRoute()
 
 const themeMode = ref(localStorage.getItem('themeMode') || 'auto')
 
-const themeIcon = computed(() => {
-  if (themeMode.value === 'auto') return 'mdi-brightness-auto'
-  return themeMode.value === 'dark' ? 'mdi-weather-night' : 'mdi-weather-sunny'
-})
-
-function cycleTheme() {
-  const modes = ['light', 'dark', 'auto']
-  themeMode.value = modes[(modes.indexOf(themeMode.value) + 1) % modes.length]
-}
+const userMenu = ref(false)
 
 function applyTheme() {
   localStorage.setItem('themeMode', themeMode.value)

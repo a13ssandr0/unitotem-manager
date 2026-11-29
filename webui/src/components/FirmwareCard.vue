@@ -35,15 +35,8 @@
         </v-chip>
       </div>
 
-      <div v-if="busy" class="mt-4 firmware-progress">
-        <div class="mb-1">
-          {{ opTitle }}<span v-if="phaseName">: {{ phaseName }}</span>
-        </div>
-        <v-progress-linear :model-value="status.percent || 0" :indeterminate="status.percent == null"
-                           height="14" color="primary" rounded>
-          <small v-if="status.percent != null">{{ Math.round(status.percent) }}%</small>
-        </v-progress-linear>
-      </div>
+      <ProgressLine v-if="busy" class="mt-4 firmware-progress" :percent="status.percent ?? null"
+                    :label="opTitle + (phaseName ? ': ' + phaseName : '')"></ProgressLine>
 
       <v-alert v-if="errorText" type="error" variant="tonal" class="mt-4">
         {{ errorText }}
@@ -122,6 +115,7 @@
 import {computed, onUnmounted, ref, watch} from 'vue'
 import {useDisplay} from 'vuetify'
 import {api, canCall, onOpen, useApiState} from '@/api'
+import ProgressLine from '@/components/ProgressLine.vue'
 
 // Below 600 px the check buttons are icons (the text does not fit beside the others)
 const {xs} = useDisplay()

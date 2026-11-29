@@ -23,12 +23,12 @@
         <v-list-item v-for="n in items" :key="n.id" class="notification-item" :class="{unread: !n.read, clickable: true}"
                      :data-level="n.level" :data-title="n.title" @click="activate(n, router, () => { open = false })">
           <template v-slot:prepend>
-            <v-icon :color="levelOf(n).color" class="mr-3">{{ levelOf(n).icon }}</v-icon>
+            <v-icon :color="levelOf(n).color">{{ levelOf(n).icon }}</v-icon>
           </template>
           <v-list-item-title class="text-wrap" :class="{'font-weight-bold': !n.read}">{{ n.title }}</v-list-item-title>
           <v-list-item-subtitle v-if="n.text" class="text-wrap notification-text">{{ n.text }}</v-list-item-subtitle>
-          <v-progress-linear v-if="n.progress != null" class="my-1 notification-progress" height="8" rounded color="primary"
-                             :indeterminate="n.progress < 0" :model-value="Math.max(n.progress, 0)"></v-progress-linear>
+          <ProgressLine v-if="n.progress != null" class="my-2 notification-progress" :percent="n.progress < 0 ? null : n.progress"
+                        :show-value="false"></ProgressLine>
           <div class="text-caption text-medium-emphasis">
             <span v-if="n.progress != null && n.progress >= 0">{{ Math.round(n.progress) }}% · </span>{{ ago(n.updated) }}
           </div>
@@ -57,9 +57,12 @@ import {computed, onUnmounted, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {api} from '@/api'
 import {activate, runAction} from '@/notifications'
+import ProgressLine from '@/components/ProgressLine.vue'
 
 const router = useRouter()
-const items = api.Notifications.list.use({pick: 'notifications', initial: []})
+const all = api.Notifications.list.use({pick: 'notifications', initial: []})
+// an operation with a bar is shown in the navbar (NavProgress), not in this list
+const items = computed(() => all.value.filter(n => n.progress == null))
 const open = ref(false)
 const now = ref(Date.now() / 1000)
 let timer = null
@@ -106,5 +109,8 @@ function ago(epoch) {
 
 <style scoped>
 .notification-item.clickable { cursor: pointer; }
+/* the icon sits next to the text, at its first line: no column of its own */
+.notification-item :deep(.v-list-item__prepend) { align-self: flex-start; padding-top: 2px; }
+.notification-item :deep(.v-list-item__spacer) { width: 12px !important; }
 .notification-item.clickable:hover { background: rgba(var(--v-theme-on-surface), 0.06); }
 </style>

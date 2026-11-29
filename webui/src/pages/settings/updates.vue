@@ -18,6 +18,10 @@
           The updater did not report the two system slots, so updates are unavailable here.
         </v-alert>
 
+        <Callout v-if="status && status.ab && showOlder" type="warning" title="Warning">
+          Slot {{ slotName(status.slot) }} runs an older version than slot {{ slotName(status.other_slot) }}.
+        </Callout>
+
         <v-table v-if="status && status.supported && !status.error && status.ab" density="compact">
           <tbody>
             <template v-for="slot in slots" :key="slot.name">
@@ -70,26 +74,12 @@
           ({{ status.last_result.reason }})</span>.
         </v-alert>
 
-        <div v-if="busy" class="mt-4 update-progress">
-          <div class="mb-1">
-            {{ progressTitle }}<span v-if="phaseText">: {{ phaseText }}</span>
-            <span v-if="progress?.eta_s"> - about {{ progress.eta_s }} s left</span>
-          </div>
-          <v-progress-linear :model-value="progress?.percent || 0" :indeterminate="progress?.percent == null"
-                             height="14" color="primary" rounded>
-            <small v-if="progress?.percent != null">{{ Math.round(progress.percent) }}%</small>
-          </v-progress-linear>
-          <div v-if="sizeCaption" class="text-caption mt-1">{{ sizeCaption }}</div>
-        </div>
+        <ProgressLine v-if="busy" class="mt-4 update-progress" :percent="progress?.percent ?? null"
+                      :label="progressTitle + (phaseText ? ': ' + phaseText : '') + (progress?.eta_s ? ' - about ' + progress.eta_s + ' s left' : '')"
+                      :caption="sizeCaption"></ProgressLine>
 
-        <div v-if="uploading" class="mt-4 update-progress">
-          <div class="mb-1">
-            Uploading<span v-if="uploadCaption">: {{ uploadCaption }}</span>
-          </div>
-          <v-progress-linear :model-value="uploadPercent" height="14" color="primary" rounded>
-            <small>{{ Math.round(uploadPercent) }}%</small>
-          </v-progress-linear>
-        </div>
+        <ProgressLine v-if="uploading" class="mt-4 update-progress" :percent="uploadPercent"
+                      :label="'Uploading' + (uploadCaption ? ': ' + uploadCaption : '')"></ProgressLine>
 
         <v-alert v-if="message" :type="message.type" variant="tonal" class="mt-4">{{ message.text }}</v-alert>
 
@@ -221,11 +211,13 @@
 </style>
 
 <script setup>
-import {computed, onUnmounted, ref} from 'vue'
+import {computed, onUnmounted, ref, watch} from 'vue'
 import {useDisplay} from 'vuetify'
 import {api, canCall, onApi, onOpen, useApiState} from '@/api'
 import FirmwareCard from '@/components/FirmwareCard.vue'
-import {bundleErrorText, uploadBundle, validBundleName} from '@/utils/bundleUpload.js'
+import ProgressLine from '@/components/ProgressLine.vue'
+import Callout from '@/components/Callout.vue'
+import {bundleErrorText, uploadBundle, uploadState, validBundleName} from '@/utils/bundleUpload.js'
 
 // Narrow screens: the slot name gets a row of its own, above the version and the action
 // below 600 px the action is an icon (the text does not fit beside the chips)
@@ -281,6 +273,8 @@ function isNewer(a, b) {
   }
   return false
 }
+// The warning of a running slot older than the other one stays while an operation runs: the other slot is rewritten meanwhile and reads as empty
+const showOlder = ref(false)
 const newerInOther = computed(() => !!status.value?.other_version && isNewer(status.value.other_version, status.value.current_version))
 const dialogTitle = computed(() => {
   const other = slotName(status.value?.other_slot)
@@ -338,7 +332,8 @@ const progressTitle = computed(() => {
   const s = status.value
   const other = slotName(s?.other_slot)
   // an installed bundle runs the same steps as a download: the same title
-  const titles = {fetch: 'Downloading the update', 'install-bundle': 'Downloading the update', apply: 'Installing the update', rollback: 'Going back to the previous version'}
+  const titles = {fetch: s?.bundle ? 'Installing the update file' : 'Downloading the update', 'install-bundle': 'Installing the update file',
+                  apply: 'Installing the update', rollback: 'Going back to the previous version'}
   if (!p) return 'Working'
   if (p.op !== 'repair') return titles[p.op] ?? 'Working'
   // a repair the node started after a boot has no copy_from: an absent or first-boot cause is a plain copy of the running slot
@@ -390,6 +385,9 @@ function runCheck() {
 const fileInput = ref(null)
 const uploading = ref(false)
 const uploadProgress = ref({bytes: 0, total: 0})
+watch([newerInOther, busy, uploading], () => {
+  if (!busy.value && !uploading.value) showOlder.value = newerInOther.value
+}, {immediate: true})
 let uploadJob = null
 const uploadPercent = computed(() => {
   const {bytes, total} = uploadProgress.value
@@ -410,7 +408,9 @@ async function onFileChosen(event) {
   message.value = null
   uploading.value = true
   uploadProgress.value = {bytes: 0, total: file.size}
-  uploadJob = uploadBundle(file, p => { uploadProgress.value = p })
+  uploadState.active = true
+  uploadState.percent = 0
+  uploadJob = uploadBundle(file, p => { uploadProgress.value = p; uploadState.percent = uploadPercent.value })
   try {
     const reply = await uploadJob.promise
     // {started: true, ...} is the success: the pushed status shows the new version
@@ -424,10 +424,11 @@ async function onFileChosen(event) {
     // aborted when the page is left
   } finally {
     uploading.value = false
+    uploadState.active = false
     uploadJob = null
   }
 }
-onUnmounted(() => uploadJob?.abort())
+onUnmounted(() => { uploadJob?.abort(); uploadState.active = false })
 
 onApi('Settings/Update/check', data => {
   check.value = data.check
