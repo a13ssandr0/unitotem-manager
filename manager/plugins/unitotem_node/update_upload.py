@@ -16,6 +16,7 @@ from starlette.requests import ClientDisconnect
 
 from routers.login import require_perm
 from .system import updater
+from .system.update_progress import update_progress
 
 router = APIRouter()
 
@@ -136,6 +137,8 @@ async def install(request: Request, size: int, user) -> JSONResponse:
         raise
     if 'error' in result or not result.get('started'):
         _remove(path)           # the updater deletes the file itself; this is for the answers where it could not
+    else:
+        update_progress.expect('fetch')       # a bundle refused at once (not newer) never shows as a running operation
     from api.ws.endpoints import WS
     await WS.broadcast('Settings/Update/status', status=await updater.status())
     return JSONResponse(result, status_code=200)

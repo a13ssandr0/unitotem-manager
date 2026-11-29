@@ -471,3 +471,72 @@ def test_an_installed_bundle_is_titled_and_told_like_a_download(tmp_path, monkey
     (result,) = center.snapshot(['admin'])
     assert result['title'] == 'Update downloaded' and result['level'] == 'info'
     assert result['text'] == 'Version 2026.12.1 is ready to install'
+
+
+# ── a run the manager started and the watcher never saw running (refused at once) ─────────────────────────────────────────────
+
+def _utc(offset=0):
+    return time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time() + offset))
+
+
+def test_a_run_refused_at_once_is_told_when_it_was_expected(tmp_path, monkeypatch):
+    center = NotificationCenter(path=tmp_path / 'n.json')
+    answers = feed(monkeypatch, center)
+
+    async def scenario():
+        w = watcher()
+        w.expect('fetch', poll=False)
+        await tick(w, answers, idle({'op': 'fetch', 'result': 'failed', 'error_code': 'not-newer',
+                                     'error': '2026.12~dev8 is not newer than 2026.12~dev9', 'at': _utc(1)}))
+
+    asyncio.run(scenario())
+    (result,) = center.snapshot(['admin'])
+    assert result['title'] == 'Update failed' and result['level'] == 'error'
+    assert result['text'] == '2026.12~dev8 is not newer than 2026.12~dev9'
+
+
+def test_an_older_result_is_not_told_for_an_expected_run(tmp_path, monkeypatch):
+    center = NotificationCenter(path=tmp_path / 'n.json')
+    answers = feed(monkeypatch, center)
+
+    async def scenario():
+        w = watcher()
+        w.expect('fetch', poll=False)
+        await tick(w, answers, idle({'op': 'fetch', 'result': 'failed', 'error': 'network', 'at': _utc(-3600)}))
+        assert w._expected is not None            # still waiting for the result of this run
+
+    asyncio.run(scenario())
+    assert center.snapshot(['admin']) == []
+
+
+def test_the_expected_result_is_told_once(tmp_path, monkeypatch):
+    center = NotificationCenter(path=tmp_path / 'n.json')
+    answers = feed(monkeypatch, center)
+    last = {'op': 'fetch', 'result': 'failed', 'error': 'bad-bundle', 'at': _utc(1)}
+
+    async def scenario():
+        w = watcher()
+        w.expect('fetch', poll=False)
+        await tick(w, answers, idle(last))
+        center.resolve('update.failed')
+        await tick(w, answers, idle(last))            # the same result again: nothing new
+
+    asyncio.run(scenario())
+    assert center.snapshot(['admin']) == []
+
+
+def test_a_seen_run_is_told_by_the_normal_path_and_clears_the_expectation(tmp_path, monkeypatch):
+    center = NotificationCenter(path=tmp_path / 'n.json')
+    answers = feed(monkeypatch, center)
+    monkeypatch.setitem(up.updater.availability, 'version', '2026.12.1')
+
+    async def scenario():
+        w = watcher()
+        w.expect('fetch', poll=False)
+        await tick(w, answers, running(name='fetch', phase='write', percent=50))
+        await tick(w, answers, idle({'op': 'fetch', 'result': 'ok', 'at': _utc(1)}))
+        assert w._expected is None
+
+    asyncio.run(scenario())
+    (result,) = center.snapshot(['admin'])
+    assert result['title'] == 'Update downloaded'

@@ -61,11 +61,13 @@ def upload_folder(tmp_path, monkeypatch):
     async def ok_install(path):
         return {'supported': True, 'started': True, 'returncode': 0}
 
+    expected = []
     monkeypatch.setattr(updater, 'status', idle_status)
     monkeypatch.setattr(updater, 'install_bundle', ok_install)
+    monkeypatch.setattr(uu.update_progress, 'expect', lambda name='fetch', poll=True: expected.append(name))
     ws = FakeWS()
     monkeypatch.setattr(endpoints, 'WS', ws)
-    return SimpleNamespace(folder=folder, ws=ws)
+    return SimpleNamespace(folder=folder, ws=ws, expected=expected)
 
 
 def build_app(current):
@@ -129,6 +131,7 @@ def test_a_bundle_is_received_private_and_handed_to_the_updater(client, monkeypa
     with open(path, 'rb') as fh:
         assert fh.read() == body
     assert upload_folder.ws.sent == [('Settings/Update/status', {'status': IDLE})]
+    assert upload_folder.expected == ['fetch']      # the watcher tells the result of a run it may never see
 
 
 def test_the_updater_error_is_passed_through_and_the_file_removed(client, monkeypatch, upload_folder):
@@ -139,6 +142,7 @@ def test_the_updater_error_is_passed_through_and_the_file_removed(client, monkey
     answer = post(client)
     assert answer.status_code == 200
     assert answer.json()['error_code'] == 'bad-bundle'
+    assert upload_folder.expected == []             # nothing was started: nothing to wait for
     assert not [n for n in listing(upload_folder.folder) if n.endswith(('.update', '.part'))]
     assert upload_folder.ws.sent  # the status is pushed after the refusal too
 

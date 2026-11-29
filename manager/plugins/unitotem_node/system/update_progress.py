@@ -38,6 +38,7 @@ LATE_REFRESH = 1.0          # the updater releases its lock after its last write
 KEY = 'update.progress'
 LEVEL = 'error'             # the highest level there is: a slot copy is not something to miss
 ENDED = ('done', 'failed', 'cancelled')
+EXPECT_LOOKS = (1, 1, 2, 3, 5, 8, 13, 20)       # seconds between the looks for the result of a run that was just started
 UPDATED_AT = '%Y-%m-%dT%H:%M:%SZ'     # the updater's `at` (UTC)
 MB = 1000 * 1000
 
@@ -150,6 +151,7 @@ class UpdateProgress:
         self._late: Optional[asyncio.TimerHandle] = None
         self._last = 0.0
         self._seen: Optional[str] = None       # the operation whose notification is up
+        self._expected: Optional[tuple] = None  # (operation, start time) of a run the manager started and the watcher has not seen yet
 
     async def start(self, on_status: OnStatus):
         self._loop = asyncio.get_running_loop()
@@ -160,6 +162,24 @@ class UpdateProgress:
         else:
             logger.warning('Cannot watch {}: update progress will only show on the Updates page', RUN_DIR)
         await self.refresh()      # an operation that was already running when the manager started
+
+    def expect(self, name: str = 'fetch', poll: bool = True):
+        """A run was just started by the manager. A run refused at once (an update that is not newer) ends before the watcher ever sees
+        it running: its result, when newer than this call, is told all the same. `name` is the operation of the updater's result."""
+        self._expected = (name, time.time() - 2.0)        # the result time has a resolution of a second
+        if poll and self._loop is not None:
+            self._loop.create_task(self._watch_expected(), name='update_progress_expect')
+
+    async def _watch_expected(self):
+        for delay in EXPECT_LOOKS:
+            await asyncio.sleep(delay)
+            if self._expected is None:
+                return
+            try:
+                await self.refresh()
+            except Exception:
+                logger.exception('Update progress failed')
+        self._expected = None
 
     def stop(self):
         if self._fd is not None and self._loop:
@@ -221,12 +241,19 @@ class UpdateProgress:
                 self._schedule_late()
         elif self._seen is not None:
             await self._finished(self._seen, status)
+        elif self._expected is not None and self._result_since(status, self._expected[1]):
+            await self._finished(self._expected[0], status)
         else:
             bar = notifications.get(KEY)
             if bar is not None:     # a bar left by a manager that went down in the middle of an operation: what it ended with is told
                 await self._finished(None, status, since=bar['created'])
         if self._on_status:
             await self._on_status(status)
+
+    @staticmethod
+    def _result_since(status: dict, since: float) -> bool:
+        at = result_time((status.get('last_result') or {}).get('at'))
+        return at is not None and at >= since
 
     def _raise_bar(self, title: str, percent: float, text: str, name: str):
         """The bar: raised when it is new, changed in title or level, or of another operation; otherwise only moved (set_progress keeps
@@ -243,6 +270,7 @@ class UpdateProgress:
         `name` is the operation the bar was raised for, None after a manager restart. Then the last result is told only when it is a
         fetch, an install-bundle or a repair, and when its time (`at`, UTC) is known and not older than the bar (`since`)."""
         self._seen = None
+        self._expected = None
         notifications.resolve(KEY)
         result = status.get('last_result') or {}
         op = result.get('op')
