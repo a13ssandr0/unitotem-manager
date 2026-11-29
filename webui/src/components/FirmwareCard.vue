@@ -58,7 +58,7 @@
         :size="xs ? 'small' : 'default'"
         :icon="xs"
         :prepend-icon="xs ? undefined : checkIcon('system')"
-        title="Check"
+        title="Compare with this system"
         :disabled="checking || busy"
         @click="runCheck('system')"
       ><v-icon v-if="xs" :icon="checkIcon('system')"></v-icon><template v-else>Check</template></v-btn>
@@ -68,7 +68,7 @@
         :size="xs ? 'small' : 'default'"
         :icon="xs"
         :prepend-icon="xs ? undefined : checkIcon('archive', 'mdi-cloud-download')"
-        title="Check online"
+        title="Compare with the Raspberry Pi archive"
         :disabled="checking || busy"
         @click="runCheck('archive')"
       ><v-icon v-if="xs" :icon="checkIcon('archive', 'mdi-cloud-download')"></v-icon><template v-else>Check online</template></v-btn>
