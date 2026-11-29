@@ -1,3 +1,9 @@
+unitotem-manager (2026.12~dev11) stable; urgency=medium
+
+  * Versions are ordered like dpkg on the Updates page
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Sun, 29 Nov 2026 19:40:37 +0100
+
 unitotem-manager (2026.12~dev10) stable; urgency=medium
 
   * Progress in the app bar, call-out, user menu, automatic firmware check, one Check updates button
