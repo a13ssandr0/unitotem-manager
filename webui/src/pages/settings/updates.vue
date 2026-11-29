@@ -99,7 +99,7 @@
         </v-alert>
 
       </v-card-text>
-      <v-card-actions>
+      <v-card-actions class="flex-wrap justify-end">
         <v-spacer></v-spacer>
         <v-btn
           variant="text"
