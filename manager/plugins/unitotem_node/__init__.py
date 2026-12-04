@@ -134,6 +134,23 @@ def on_startup(loop):
 
     loop.create_task(hostname_watch(), name='hostname_watch')
 
+    async def network_watch():
+        from .system.network import networkmanager
+
+        async def pushed():
+            await WS.broadcast('Settings/Network/devices', devices=await networkmanager.get_devices())
+            await WS.broadcast('Settings/Network/connections', connections=await networkmanager.get_all_connections())
+            await WS.broadcast('Settings/Network/active_connections', active=await networkmanager.get_active_connections())
+
+        try:
+            await networkmanager.watch_network(pushed)
+        except Exception:
+            logger.exception('Network watch stopped')
+
+    # the plugin starts from another thread than the one that runs `loop`: a task made with loop.create_task from here never receives
+    # the D-Bus signals of NetworkManager (measured), one scheduled thread-safely does
+    asyncio.run_coroutine_threadsafe(network_watch(), loop)
+
     async def datetime_watch():
         from .api.date_time import status_fields
 

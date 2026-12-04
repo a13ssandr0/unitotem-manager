@@ -62,7 +62,8 @@
                 Loading devices…
               </v-list-item>
             </template>
-            <v-list-item v-for="dev in devices" :key="dev.path">
+            <v-list-item v-for="dev in devices" :key="dev.path" :class="{clickable: canConfigure(dev)}"
+                         @click="canConfigure(dev) && openSettings(dev)">
               <template v-slot:prepend>
                 <v-icon :icon="devTypeIcon(dev.type)" size="32" class="mr-2"></v-icon>
               </template>
@@ -73,7 +74,7 @@
                 </v-chip>
               </v-list-item-title>
               <v-list-item-subtitle>
-                <span v-if="dev.active_connection">{{ dev.active_connection.id }}</span>
+                <span v-if="dev.active_connection">{{ connLabel(dev.active_connection.id) }}</span>
                 <span v-if="dev.ip4 && dev.ip4.addresses.length">
                   &nbsp;·&nbsp;
                   <span v-for="(a,i) in dev.ip4.addresses" :key="i">
@@ -89,14 +90,19 @@
               </v-list-item-subtitle>
               <template v-slot:append>
                 <v-btn
+                  v-if="canConfigure(dev)"
+                  icon="mdi-cog-outline" size="small" variant="text" title="Settings"
+                  @click.stop="openSettings(dev)"
+                ></v-btn>
+                <v-btn
                   v-if="dev.active_connection && dev.type !== 32"
                   size="small" variant="text" color="error"
-                  @click="deactivateConn(dev.active_connection.path)"
+                  @click.stop="deactivateConn(dev.active_connection.path)"
                 >Disconnect</v-btn>
                 <v-btn
                   v-else-if="dev.state !== 100 && dev.type !== 32"
                   size="small" variant="text" color="primary"
-                  @click="openConnectionPicker(dev)"
+                  @click.stop="openConnectionPicker(dev)"
                 >Connect</v-btn>
               </template>
             </v-list-item>
@@ -118,7 +124,7 @@
                 <v-icon :icon="connTypeIcon(conn.type)" class="mr-2"></v-icon>
               </template>
               <v-list-item-title class="d-flex align-center ga-2">
-                {{ conn.id }}
+                {{ connLabel(conn.id) }}
                 <v-chip v-if="isActive(conn.uuid)" color="success" size="x-small" label>Active</v-chip>
               </v-list-item-title>
               <v-list-item-subtitle>{{ conn.type }}</v-list-item-subtitle>
@@ -145,6 +151,8 @@
                   icon="mdi-pencil"
                   variant="text"
                   size="small"
+                  :disabled="isDefaultProfile(conn)"
+                  title="Edit"
                   @click="openEditor(conn)"
                 ></v-btn>
                 <v-btn
@@ -152,6 +160,8 @@
                   variant="text"
                   size="small"
                   color="error"
+                  :disabled="isDefaultProfile(conn)"
+                  title="Delete"
                   @click="confirmDelete(conn)"
                 ></v-btn>
               </template>
@@ -430,7 +440,7 @@
           <v-list-item
             v-for="conn in compatibleConnections"
             :key="conn.path"
-            :title="conn.id"
+            :title="connLabel(conn.id)"
             :subtitle="conn.type"
             @click="activateOnDev(conn.path, connPickerDev.path)"
           >
@@ -459,6 +469,41 @@
           <v-spacer></v-spacer>
           <v-btn @click="deleteDialogOpen = false">Cancel</v-btn>
           <v-btn color="error" @click="doDelete">Delete</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- ── Settings of a wired interface ──────────────────────────────── -->
+    <v-dialog v-model="ifaceOpen" max-width="480">
+      <v-card :title="ifaceDev ? ifaceDev.interface : ''">
+        <v-card-text>
+          <v-btn-toggle v-model="ifaceForm.method" mandatory divided density="comfortable" variant="outlined" color="primary"
+                        class="d-flex mb-4">
+            <v-btn value="auto" class="flex-grow-1">Automatic</v-btn>
+            <v-btn value="manual" class="flex-grow-1">Manual</v-btn>
+          </v-btn-toggle>
+          <template v-if="ifaceForm.method === 'manual'">
+            <v-row dense>
+              <v-col cols="8">
+                <v-text-field v-model="ifaceForm.ip_address" label="IP address" variant="outlined" density="compact"
+                              placeholder="192.168.1.100" autocomplete="off"></v-text-field>
+              </v-col>
+              <v-col cols="4">
+                <v-text-field v-model.number="ifaceForm.prefix_len" label="Prefix" variant="outlined" density="compact"
+                              type="number" min="1" max="32"></v-text-field>
+              </v-col>
+            </v-row>
+            <v-text-field v-model="ifaceForm.gateway" label="Gateway" variant="outlined" density="compact"
+                          placeholder="192.168.1.1" autocomplete="off" class="mb-2"></v-text-field>
+            <v-combobox v-model="ifaceForm.dns" label="DNS servers" variant="outlined" density="compact" multiple chips
+                        closable-chips placeholder="8.8.8.8" hint="Press Enter to add" persistent-hint></v-combobox>
+          </template>
+        </v-card-text>
+        <v-divider></v-divider>
+        <v-card-actions>
+          <v-spacer></v-spacer>
+          <v-btn @click="ifaceOpen = false">Cancel</v-btn>
+          <v-btn color="primary" :loading="ifaceSaving" @click="saveInterface">Save</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -529,6 +574,12 @@ const editorForm    = reactive({
   ip_method: 'auto', ip_address: '', prefix_len: 24, gateway: '', dns: [],
 })
 
+// Settings of a wired interface: its own profile (created on the first save), the default profile stays as it is
+const ifaceOpen   = ref(false)
+const ifaceDev    = ref(null)
+const ifaceSaving = ref(false)
+const ifaceForm   = reactive({method: 'auto', ip_address: '', prefix_len: 24, gateway: '', dns: []})
+
 // WiFi connect dialog
 const wifiDialogOpen = ref(false)
 const wifiConnecting = ref(false)
@@ -559,6 +610,7 @@ const currentHost = window.location.hostname
 const newAddrUrl = computed(() => `${window.location.protocol}//${newAddr.value}${window.location.port ? ':' + window.location.port : ''}/settings/network`)
 // Set by saveEditor when a static address of an active connection was saved: applied and offered once the save is answered
 let pendingAddr = null
+let pendingIface = null
 const deleteDialogOpen = ref(false)
 const connToDelete = ref(null)
 
@@ -602,6 +654,35 @@ api.Settings.Network.edit_connection.on(data => {
 onApiError('Settings/Network/edit_connection', () => {
   editorSaving.value = false
   pendingAddr = null
+})
+
+// What the dialog starts from: the interface's own profile, or automatic
+api.Settings.Network.interface_config.on(data => {
+  if (data.config && ifaceOpen.value && ifaceDev.value && data.interface === ifaceDev.value.interface) {
+    const c = data.config
+    Object.assign(ifaceForm, {method: c.method || 'auto', ip_address: c.address || '', prefix_len: c.prefix || 24,
+                              gateway: c.gateway || '', dns: c.dns || []})
+  }
+})
+// The save is done when its own target answers (the lists were pushed before): the dialog closes
+api.Settings.Network.configure_interface.on(data => {
+  if (data.configured && ifaceSaving.value) {
+    ifaceSaving.value = false
+    ifaceOpen.value = false
+    if (pendingIface) {
+      const p = pendingIface
+      pendingIface = null
+      if (p.address !== currentHost) {
+        newAddr.value = p.address
+        newAddrConn.value = p.id
+        newAddrOpen.value = true
+      }
+    }
+  }
+})
+onApiError('Settings/Network/configure_interface', () => {
+  ifaceSaving.value = false
+  pendingIface = null
 })
 
 // Deleting answers on its own target too
@@ -724,6 +805,46 @@ const activateOnDev = (connPath, devPath) => {
 const openConnectionPicker = (dev) => {
   connPickerDev.value = dev
   connPickerOpen.value = true
+}
+
+// ── settings of an interface ───────────────────────────────────────────────
+
+// The image's default profile has a name for the machine; the page calls it what it does
+const DEFAULT_PROFILE = 'unitotem-fallback'
+const connLabel = (id) => id === DEFAULT_PROFILE ? 'Automatic (default)' : id
+const isDefaultProfile = (conn) => conn.id === DEFAULT_PROFILE
+
+// A wired interface is configured here; a Wi-Fi one through the profile it is connected with
+const canConfigure = (dev) => dev.type === 1 || (dev.type === 2 && !!savedOf(dev))
+const savedOf = (dev) => dev.active_connection ? connections.value.find(c => c.uuid === dev.active_connection.uuid) : null
+
+const openSettings = (dev) => {
+  if (dev.type === 2) {
+    const conn = savedOf(dev)
+    if (conn && !isDefaultProfile(conn)) openEditor(conn)
+    return
+  }
+  ifaceDev.value = dev
+  Object.assign(ifaceForm, {method: 'auto', ip_address: '', prefix_len: 24, gateway: '', dns: []})
+  ifaceOpen.value = true
+  api.Settings.Network.interface_config({ interface: dev.interface })
+}
+
+const saveInterface = () => {
+  if (!ifaceDev.value) return
+  const manual = ifaceForm.method === 'manual'
+  ifaceSaving.value = true
+  // an address that changes under the page needs the way to the new one
+  pendingIface = (manual && ifaceForm.ip_address && ifaceDev.value.state === 100)
+    ? { address: ifaceForm.ip_address.trim(), id: ifaceDev.value.interface } : null
+  api.Settings.Network.configure_interface({
+    interface : ifaceDev.value.interface,
+    ip_method : ifaceForm.method,
+    ip_address: manual ? (ifaceForm.ip_address || null) : null,
+    prefix_len: ifaceForm.prefix_len,
+    gateway   : manual ? (ifaceForm.gateway || null) : null,
+    dns       : manual ? ifaceForm.dns : [],
+  })
 }
 
 // ── editor ─────────────────────────────────────────────────────────────────
@@ -880,3 +1001,9 @@ const getBand = (frequency) => {
 }
 
 </script>
+
+<style scoped>
+/* a row that opens the settings of its interface */
+.clickable { cursor: pointer; }
+.clickable:hover { background: rgba(var(--v-theme-on-surface), 0.06); }
+</style>

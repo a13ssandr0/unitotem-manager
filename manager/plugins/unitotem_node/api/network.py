@@ -181,7 +181,7 @@ class Network(WSAPIBase):
                              password: Optional[str] = None,
                              unlock_bssid: bool = False):
         """Edit an existing connection profile in-place. `unlock_bssid` lets a Wi-Fi profile that was tied to one access point use the strongest one."""
-        from unitotem_node.system.network.networkmanager import edit_connection, get_all_connections, InvalidIPSettings
+        from unitotem_node.system.network.networkmanager import edit_connection, get_all_connections, InvalidIPSettings, ProtectedProfile
         from unitotem_node.system.network.wifi import InvalidWifiSettings
         try:
             await edit_connection(
@@ -192,6 +192,8 @@ class Network(WSAPIBase):
                 ssid=ssid, password=password, unlock_bssid=unlock_bssid,
             )
             return WSBroadcast(connections=await get_all_connections())
+        except ProtectedProfile:
+            return WSResponse(error='The default profile cannot be changed')
         except InvalidIPSettings as e:
             return WSResponse(error='Invalid IP settings', extra=str(e))
         except InvalidWifiSettings as e:
@@ -203,10 +205,49 @@ class Network(WSAPIBase):
     @staticmethod
     async def delete_connection(conn_path: str):
         """Remove a connection profile permanently."""
-        from unitotem_node.system.network.networkmanager import delete_connection, get_all_connections
+        from unitotem_node.system.network.networkmanager import delete_connection, get_all_connections, ProtectedProfile
         try:
             await delete_connection(conn_path)
             return WSBroadcast(connections=await get_all_connections())
+        except ProtectedProfile:
+            return WSResponse(error='The default profile cannot be changed')
         except Exception as e:
             logger.error('Network.deleteConnection failed: {}', e)
             return WSResponse(error=str(e))
+
+    @staticmethod
+    async def interface_config(interface: str):
+        """The IPv4 setting of a wired interface (its own profile's, or automatic): what the settings dialog starts from."""
+        from unitotem_node.system.network.networkmanager import interface_config, InvalidInterface
+        try:
+            return WSResponse(interface=interface, config=await interface_config(interface))
+        except InvalidInterface as e:
+            return WSResponse(error='Invalid interface', extra=str(e))
+        except Exception as e:
+            logger.error('Network.interfaceConfig failed: {}', e)
+            return WSResponse(error=str(e))
+
+    @staticmethod
+    async def configure_interface(interface: str,
+                                  ip_method: str = 'auto',
+                                  ip_address: Optional[str] = None,
+                                  prefix_len: int = 24,
+                                  gateway: Optional[str] = None,
+                                  dns: Optional[list] = None):
+        """Set the IPv4 of a wired interface (automatic or manual) with a profile of its own and connect it with that profile."""
+        from unitotem_node.system.network.networkmanager import (
+            configure_interface, get_all_connections, get_devices, get_active_connections, InvalidIPSettings, InvalidInterface)
+        try:
+            await configure_interface(interface, ip_method=ip_method, ip_address=ip_address, prefix_len=prefix_len,
+                                      gateway=gateway, dns=dns)
+            yield WSBroadcast(Network.connections, connections=await get_all_connections())
+            yield WSBroadcast(Network.devices, devices=await get_devices())
+            yield WSBroadcast(Network.active_connections, active=await get_active_connections())
+            yield WSBroadcast(interface=interface, configured=True)          # on its own target: the settings dialog is done
+        except InvalidInterface as e:
+            yield WSResponse(error='Invalid interface', extra=str(e))
+        except InvalidIPSettings as e:
+            yield WSResponse(error='Invalid IP settings', extra=str(e))
+        except Exception as e:
+            logger.error('Network.configureInterface failed: {}', e)
+            yield WSResponse(error=str(e))
