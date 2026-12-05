@@ -56,6 +56,8 @@ export interface Api {
     files: ApiCall<Record<string, never>>
     /** [requires: scheduler] */
     goto_asset: ApiCall<{ index?: null | number | string; playlist_id?: null | string }>
+    /** What video this board plays without dropping frames: the rules of the upload check in the web UI. [requires: scheduler] */
+    media_limits: ApiCall<Record<string, never>>
     /** Move assets of a playlist to another one. [requires: scheduler] */
     move_assets: ApiCall<{ uuids: (string)[]; playlist_id: string; target_playlist_id: string }>
     /** [requires: scheduler] */

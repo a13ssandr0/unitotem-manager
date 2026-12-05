@@ -16,6 +16,8 @@ Copyright: Evan You and Vue contributors (vue, vue-router, pinia)
            The xterm.js authors, Microsoft Corporation (@xterm/xterm, @xterm/addon-fit)
            Austin Andrews (@mdi/font, Material Design Icons)
            Mozilla Foundation and contributors (pdfjs-dist)
+           Vanilagy (mediabunny)
+           2002-2016 MediaArea.net SARL, buzz (mediainfo.js, a WebAssembly build of MediaInfoLib)
            Christian Robertson (Roboto, via @fontsource/roboto)
            Francisco Hodge (simple-keyboard)
            Denis Pushkarev, zloirock (core-js)
@@ -23,8 +25,9 @@ Copyright: Evan You and Vue contributors (vue, vue-router, pinia)
 Comment: The web interface is built with Vite from webui/ (see webui/package.json and package-lock.json for the exact
  versions); the files in this directory are the compiled bundle and embed the libraries listed here.
  @mdi/font is Apache-2.0 for the code and OFL-1.1 for the font; pdfjs-dist is Apache-2.0; Roboto is OFL-1.1;
- @novnc/novnc core is MPL-2.0 (its vendored pako is MIT); everything else is MIT.
-License: Expat and Apache-2.0 and OFL-1.1 and MPL-2.0
+ @novnc/novnc core is MPL-2.0 (its vendored pako is MIT); mediabunny is MPL-2.0; mediainfo.js is BSD-2-Clause
+ (this product uses the MediaInfo library, Copyright (c) 2002-2016 MediaArea.net SARL); everything else is MIT.
+License: Expat and Apache-2.0 and OFL-1.1 and MPL-2.0 and BSD-2-Clause
 
 Files: manager/static/assets/pdfjs/cmaps/*
 Copyright: 1990-2009 Adobe Systems Incorporated
@@ -151,3 +154,23 @@ License: GPL-2+ with Liberation font exception
  in manager/static/assets/pdfjs/standard_fonts/LICENSE_LIBERATION (documents embedding the font are not covered by
  the GPL). On Debian systems, the complete text of the GNU General Public License version 2 can be found in
  /usr/share/common-licenses/GPL-2.
+
+License: BSD-2-Clause
+ Copyright (c) 2002-2016 MediaArea.net SARL, All rights reserved.
+ .
+ Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+ following conditions are met:
+ .
+ * Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+ disclaimer.
+ .
+ * Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+ disclaimer in the documentation and/or other materials provided with the distribution.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

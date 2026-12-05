@@ -18,6 +18,8 @@
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "chart.js": "^4.5.1",
+    "mediabunny": "^1.66.5",
+    "mediainfo.js": "^0.3.9",
     "pdfjs-dist": "6.3.289",
     "pinia": "^3.0.4",
     "simple-keyboard": "3.8.194",

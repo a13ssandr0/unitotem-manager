@@ -16,6 +16,7 @@ from utils.models.assets import AssetsManager, FitEnum, MediaType
 from utils.models.playlists import playlists_manager
 from utils.models.user import UserPerms
 from utils.storage.uploadmanager import upload_manager
+from utils.system.media_limits import board_class, limits
 
 
 def _make_asset_broadcast(am: AssetsManager) -> WSBroadcast:
@@ -24,6 +25,18 @@ def _make_asset_broadcast(am: AssetsManager) -> WSBroadcast:
         items=am.serialize_assets(),
         current=am.current.uuid
     )
+
+
+async def _output_pixels() -> Optional[int]:
+    """Pixels of the largest connected output of this node, None when the node has no screen control or no output."""
+    try:
+        from unitotem_node.system.screens import control
+        screens = await control.screens()
+    except Exception as exc:
+        logger.debug(f'output size unknown: {exc}')
+        return None
+    sizes = [s['geometry']['width'] * s['geometry']['height'] for s in screens if s.get('geometry')]
+    return max(sizes) if sizes else None
 
 
 def probe_media_type(url: str) -> MediaType:
@@ -92,6 +105,11 @@ class Scheduler(WSAPIBase):
                 'Scheduler/current', playlist_id=_pid, current=current
             )
         )
+
+    @UserPerms.requires.scheduler
+    async def media_limits(self):
+        """What video this board plays without dropping frames: the rules of the upload check in the web UI."""
+        return WSResponse(**limits(board_class(), await _output_pixels()))
 
     @UserPerms.requires.scheduler
     def playlists(self):

@@ -429,6 +429,29 @@
       </v-card>
     </v-dialog>
 
+    <!-- Upload check: videos the board may not play well -->
+    <v-dialog v-model="showVideoCheckDialog" max-width="500px" persistent>
+      <v-card>
+        <v-card-title class="mt-2 ml-2">
+          <span class="text-h5">{{ videoChecks.length === 1 ? 'This video may not play well' : 'Some videos may not play well' }}</span>
+        </v-card-title>
+        <v-card-text>
+          <div v-for="c in videoChecks" :key="c.file.name" class="mb-2">
+            <v-icon :color="c.verdict.level === 'fail' ? 'error' : 'warning'" size="small" class="mr-1">
+              {{ c.verdict.level === 'fail' ? 'mdi-alert-circle' : 'mdi-alert' }}
+            </v-icon>
+            <strong>{{ c.file.name }}</strong>: {{ c.verdict.reasons.join(', ') }}
+          </div>
+          <div v-if="videoSuggestion" class="mt-3 text-medium-emphasis">Better: {{ videoSuggestion }}</div>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer></v-spacer>
+          <v-btn variant="text" autofocus @click="cancelVideoCheck">Cancel</v-btn>
+          <v-btn variant="text" @click="confirmVideoCheck">Upload anyway</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
     <v-snackbar v-model="snackbar" :color="snackbarColor" :timeout="8000" multi-line>{{ snackbarText }}</v-snackbar>
   </v-container>
 </template>
@@ -438,6 +461,9 @@ import {api, onOpen} from '@/api'
 import draggable from 'vuedraggable';
 import AssetPreview from '@/components/AssetPreview.vue';
 import {ref, computed, watch} from 'vue';
+import wasmUrl from 'mediainfo.js/MediaInfoModule.wasm?url';
+import {assess, looksLikeVideo} from '@/utils/mediaAssess';
+import {probeVideo} from '@/utils/mediaProbe';
 
 const mediaFiles = ref({});
 const disk_used = ref('');
@@ -608,10 +634,30 @@ const next = () => {api.Scheduler.next_asset({playlist_id: selectedPlaylist.valu
 
 const triggerFileUpload = () => fileInput.value.click();
 
-const handleFileUpload = async (event) => {
-  const files = event.target.files;
-  if (!files) return;
+// What this board plays without dropping frames (null until the node answers: then nothing is checked)
+const mediaRules = ref(null);
+api.Scheduler.media_limits.on(data => {
+  mediaRules.value = data;
+}, {init: true});
 
+const showVideoCheckDialog = ref(false);
+const videoChecks = ref([]);
+let pendingFiles = [];
+const videoSuggestion = computed(() => videoChecks.value.map(c => c.verdict.suggestion).find(Boolean) ?? '');
+
+// The videos of the selection whose header says the board may not play them well
+const checkVideos = async files => {
+  if (!mediaRules.value) return [];
+  const found = [];
+  for (const file of files) {
+    if (!looksLikeVideo(file)) continue;
+    const verdict = assess(await probeVideo(file, {wasmUrl}).catch(() => null), mediaRules.value);
+    if (verdict.level !== 'ok') found.push({file, verdict});
+  }
+  return found;
+};
+
+const uploadFiles = async files => {
   const failed = [];
   for (const file of files) {
     const formData = new FormData();
@@ -638,9 +684,31 @@ const handleFileUpload = async (event) => {
   }
 
   if (failed.length) notify(`Upload failed: ${failed.join(', ')}`, 'error');
+};
 
+const handleFileUpload = async (event) => {
+  const files = Array.from(event.target.files ?? []);
   // Clear the input so the same file can be selected again if needed
   event.target.value = '';
+  if (!files.length) return;
+
+  const checks = await checkVideos(files);
+  if (!checks.length) return uploadFiles(files);
+  pendingFiles = files;
+  videoChecks.value = checks;
+  showVideoCheckDialog.value = true;
+};
+
+const cancelVideoCheck = () => {
+  showVideoCheckDialog.value = false;
+  pendingFiles = [];
+};
+
+const confirmVideoCheck = () => {
+  showVideoCheckDialog.value = false;
+  const files = pendingFiles;
+  pendingFiles = [];
+  uploadFiles(files);
 };
 
 const toggleSelection = (filename) => {
