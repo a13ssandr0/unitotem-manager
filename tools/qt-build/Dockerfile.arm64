@@ -34,3 +34,5 @@ RUN apt-get update && cd /tmp && mkdir arm && for p in libnss3-dev libnspr4-dev 
     [ ! -d /tmp/arm/usr/lib/aarch64-linux-gnu ] || cp -a /tmp/arm/usr/lib/aarch64-linux-gnu/. /usr/lib/aarch64-linux-gnu/; \
     [ ! -d /tmp/arm/usr/include/aarch64-linux-gnu ] || cp -an /tmp/arm/usr/include/aarch64-linux-gnu/. /usr/include/aarch64-linux-gnu/; \
     rm -rf /tmp/arm /tmp/*.deb /var/lib/apt/lists/*
+# the host shiboken generator of the PySide6 cross build runs on the host Python and needs its development files
+RUN apt-get update && apt-get install -y --no-install-recommends python3-dev libpython3-dev && rm -rf /var/lib/apt/lists/*
