@@ -12,7 +12,7 @@
 <script setup>
 /**
  * The operation in progress (a notification with a bar) in the empty part of the navbar, as the status bar of an IDE shows its tasks:
- * the title, the percentage and a thin bar; a click opens what the notification points to. Below 1280 px only a ring, next to the toolbar icons, so that the title keeps its room.
+ * the title, the percentage and a thin bar; a click opens what the notification points to. Below 600 px (no title) only a ring, next to the toolbar icons.
  */
 import {computed} from 'vue'
 import {useRouter} from 'vue-router'
@@ -23,14 +23,14 @@ import {uploadState} from '@/utils/bundleUpload.js'
 import ProgressLine from '@/components/ProgressLine.vue'
 
 const router = useRouter()
-const {lgAndUp} = useDisplay()
+const {xs} = useDisplay()
 const items = api.Notifications.list.use({pick: 'notifications', initial: []})
 // the upload of a file (only the browser knows of it), else the first operation of the node that has a bar
 const current = computed(() => uploadState.active
   ? {title: 'Uploading', progress: uploadState.percent, link: '/settings/updates', id: 'upload'}
   : (items.value.find(n => n.progress != null) ?? null))
 const percent = computed(() => (current.value && current.value.progress >= 0) ? current.value.progress : null)
-const compact = computed(() => !lgAndUp.value)
+const compact = computed(() => xs.value)
 function open() {
   if (current.value.id === 'upload') router.push(current.value.link)
   else activate(current.value, router)
