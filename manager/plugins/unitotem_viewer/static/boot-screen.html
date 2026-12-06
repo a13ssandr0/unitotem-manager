@@ -612,6 +612,13 @@
         return true;
       }
 
+      /** Loads the web page again when this pane shows `url` (see webretry.py: the viewer retries a page that failed to load). */
+      retryPage(url) {
+        if (!this.current || this.current.container !== 'web' || this.current.idle || this.current.src !== url) return false;
+        this.containers.web.src = this.current.src;
+        return true;
+      }
+
       /** Removes the pane for good: its media stops and lets go of its decoder, its page is unloaded. */
       destroy() {
         for (const el of [this.video, this.audio]) {
@@ -938,6 +945,13 @@
                         'mousemove', 'mouseup', 'click', 'dblclick', 'contextmenu'])
       shield.addEventListener(type, ev => onShield(ev, false), {passive: false});
     document.addEventListener('keydown', ev => { if (saver.up) onShield(ev, true); }, true);
+
+    // The viewer calls this after a page failed to load: true while one of the panes still shows that address
+    function retryWebPage(url) {
+      return allStages().map(stage => stage.retryPage(url)).some(Boolean);
+    }
+    // The network came back: the viewer retries the pages that failed at once
+    window.addEventListener('online', () => { try { utOnline('{}'); } catch (e) { /* no viewer */ } });
 
     /**
      * Called by the viewer on a schedule, or when the window has been idle: reloads the web pages of the panes.

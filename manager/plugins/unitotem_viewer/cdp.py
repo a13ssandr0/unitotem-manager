@@ -25,6 +25,8 @@ from utils.notifications import notifications
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
+from .webretry import WebRetry
+
 # Reports, from any frame, whether the focus is on something that takes text. Nothing here may throw into the page.
 # Every frame reports with an identity of its own: the frames of one process (all the same-origin ones, which with several
 # panes are many) arrive over the same DevTools session, and the focus can move from a field in one to a field in another.
@@ -185,6 +187,11 @@ class Cdp:
         self._attached_targets: set[str] = set()    # pages we are attached to or about to be: one session each
         self._documents: dict[tuple[str, str], str] = {}    # (session, requestId) -> URL of a document being loaded
         self._handlers: dict[str, Callable[[int, dict], Awaitable[None] | None]] = {}
+        self._retry = WebRetry(self._reload_web, lambda delay, fn: asyncio.get_running_loop().call_later(delay, fn))
+
+    async def _reload_web(self, window: int, url: str) -> bool:
+        """Asks the page of a window to load again the web page it shows at `url`; False when it shows something else."""
+        return bool(await self.call(window, f'window.retryWebPage ? retryWebPage({json.dumps(url)}) : false'))
 
     def on_binding(self, name: str, handler):
         """`handler(window_id, payload)` is called when the page calls the function `name` (only top-level pages)."""
@@ -211,6 +218,7 @@ class Cdp:
                 self._pages.clear()
                 self._attached_targets.clear()
                 self._documents.clear()
+                self._retry.forget()
                 for future in self._pending.values():
                     future.cancel()
                 self._pending.clear()
@@ -271,6 +279,12 @@ class Cdp:
                     self._documents[(session, params['requestId'])] = params.get('request', {}).get('url', '')
             elif method == 'Network.loadingFailed':
                 self._load_failed(session, params)
+            elif method == 'Network.loadingFinished':
+                url = self._documents.pop((session or '', params.get('requestId', '')), None)
+                window = self._window_of(session)
+                if url and window is not None and self._retry.succeeded(window, url):
+                    logger.info('Window {}: {} loads again', window, url)
+                    notifications.resolve(f'viewer.load.{window}')
             elif method == 'Runtime.exceptionThrown':
                 self._exception(session, params.get('exceptionDetails', {}))
         except Exception:
@@ -298,6 +312,7 @@ class Cdp:
             await self._send('Runtime.addBinding', {'name': 'utKey'}, session)
             await self._send('Runtime.addBinding', {'name': 'utFrame'}, session)
             await self._send('Runtime.addBinding', {'name': 'utSaver'}, session)
+            await self._send('Runtime.addBinding', {'name': 'utOnline'}, session)
         await self._send('Page.enable', session=session)
         await self._send('Network.enable', session=session)
         await self._apply_language(session)
@@ -327,6 +342,7 @@ class Cdp:
             return
         reason = params.get('errorText', 'unknown error')
         logger.warning('Window {}: {} could not be loaded: {}', window, url, reason)
+        self._retry.failed(window, url)
         notifications.notify(f'viewer.load.{window}', 'warning', f'Window {window}: a page cannot be shown',
                              f'{url}\n{reason}', source='viewer', audience='scheduler')
 
@@ -356,6 +372,8 @@ class Cdp:
                     await self._place_keyboard(info, window, data['rect'])
                 except Exception as e:
                     logger.debug('Window {}: could not tell the keyboard where the field is: {}', window, e)
+        elif name == 'utOnline' and info['type'] == 'page':
+            self._retry.network_up(window)      # the network is back: pages that failed load again at once
         elif name in ('utKey', 'utSaver', 'utActivity', 'utFrame') and (name == 'utActivity' or info['type'] == 'page'):
             # utActivity comes from every frame, the others from the page of the window only
             handler = self._handlers.get(name)

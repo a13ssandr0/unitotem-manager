@@ -21,6 +21,8 @@ import Keyboard from 'simple-keyboard'
 import keyboardCss from 'simple-keyboard/build/css/index.css?inline'
 import SYMBOL_PAGES from './keyboard/symbols.json'
 import {parseLayoutId} from './keyboard-layouts.js'
+import {dockSide} from './keyboard-dock.js'
+import {createIdleTimer} from './keyboard-idle.js'
 
 const BUTTON_PX = 56
 const HEADER_PX = 40
@@ -50,6 +52,7 @@ const css = `${keyboardCss}
 #ut-kbd-layer * { box-sizing: border-box; -webkit-user-select: none; user-select: none; touch-action: none; }
 #ut-kbd-toggle { position: absolute; width: ${BUTTON_PX}px; height: ${BUTTON_PX}px; border-radius: 12px; border: 0;
   background: rgba(30, 30, 30, .85); color: #fff; font-size: 28px; pointer-events: auto; cursor: pointer; padding: 0; }
+#ut-kbd-toggle.ut-docked { border-radius: 0; background: transparent; }
 #ut-kbd-panel { position: absolute; background: #222; border-radius: 10px; box-shadow: 0 4px 24px #000a;
   pointer-events: auto; display: none; flex-direction: column; overflow: hidden; will-change: transform; container-type: inline-size; }
 #ut-kbd-panel.ut-moving { box-shadow: none; }
@@ -96,6 +99,7 @@ let enabled = false
 let config = {enabled: true, button_position: 'bottom-right', layout: FALLBACK_LAYOUT}
 let open = false
 let openedByUser = false
+const idle = createIdleTimer(() => setOpen(false)) // the keyboard hides itself after a minute without input
 let shift = false
 let caps = false
 let numeric = false
@@ -149,10 +153,24 @@ function placeToggle() {
   const margin = 12
   const W = layer.clientWidth
   const H = layer.clientHeight
-  const x = p.includes('left') ? margin : (p.includes('right') ? W - BUTTON_PX - margin : (W - BUTTON_PX) / 2)
-  const y = p.startsWith('top') ? margin : (p.startsWith('bottom') ? H - BUTTON_PX - margin : (H - BUTTON_PX) / 2)
-  toggle.style.left = `${Math.max(0, x)}px`
-  toggle.style.top = `${Math.max(0, y)}px`
+  const x = Math.max(0, p.includes('left') ? margin : (p.includes('right') ? W - BUTTON_PX - margin : (W - BUTTON_PX) / 2))
+  const y = Math.max(0, p.startsWith('top') ? margin : (p.startsWith('bottom') ? H - BUTTON_PX - margin : (H - BUTTON_PX) / 2))
+  // where it would float over the RSS bar it docks into the bar instead (a slot at one end of it)
+  const host = document.getElementById('ticker-host')
+  const origin = layer.offsetParent
+  const bar = enabled && host && host.classList.contains('ut-on') && host.offsetHeight > 0
+    ? {x: offsetIn(host, origin)[0], y: offsetIn(host, origin)[1], w: host.offsetWidth, h: host.offsetHeight} : null
+  const side = dockSide(p, {x, y, w: BUTTON_PX, h: BUTTON_PX}, bar)
+  window.utTicker?.setSlot?.(side)
+  const slot = side && host.querySelector('.ut-slot')
+  toggle.classList.toggle('ut-docked', !!slot)
+  if (slot) {
+    const [sx, sy] = offsetIn(slot, origin)
+    Object.assign(toggle.style, {left: `${sx}px`, top: `${sy}px`, width: `${slot.offsetWidth}px`, height: `${slot.offsetHeight}px`,
+      color: host.style.color})
+    return
+  }
+  Object.assign(toggle.style, {left: `${x}px`, top: `${y}px`, width: '', height: '', color: ''})
 }
 
 // The layer changes size when the window is turned (a vertical panel: 1920x1080 becomes 1080x1920) or its screen changes mode: the
@@ -416,6 +434,7 @@ function refreshLayout() {
 }
 
 function typeKey(button) {
+  activity()
   if (button === '{shift}') {
     const now = Date.now()
     if (caps) { caps = false; shift = false } else if (shift && now - lastShiftTap < DOUBLE_TAP_MS) { caps = true; shift = false } else { shift = !shift }
@@ -578,14 +597,20 @@ function render() {
   const visible = enabled && open
   panel.style.display = visible ? 'flex' : 'none'
   toggle.style.display = enabled ? 'block' : 'none'
-  if (visible) clamp()
-  else setContentShift(0)
+  if (visible) { clamp(); if (!idle.running) idle.touch() } // shown: the timer runs; activity() restarts it
+  else { setContentShift(0); idle.stop() }
 }
 
 function setOpen(value, byUser = false) {
   open = value
   openedByUser = value && byUser
+  if (value) idle.touch()
   render()
+}
+
+/** Input on the keyboard (a key, a touch on it, a change of the focused field): the minute without input starts again. */
+function activity() {
+  if (open && enabled) idle.touch()
 }
 
 function build() {
@@ -635,6 +660,9 @@ function build() {
   layer.append(panel, toggle, alts, preview)
 
   // Taps on the keyboard must not move the focus out of the field being typed in
+  panel.addEventListener('pointerdown', activity, true)
+  panel.addEventListener('pointerup', activity, true)
+  window.addEventListener('ut-ticker-layout', placeToggle)
   for (const element of [toggle, panel]) {
     element.addEventListener('pointerdown', e => e.preventDefault())
     element.addEventListener('mousedown', e => e.preventDefault())
@@ -730,6 +758,7 @@ export function placeNear(frame, rect) {
 
 export function focusChanged(on, kind) {
   if (!enabled || !layer) return
+  activity()
   if (on) {
     const wantsNumeric = kind === 'number' || kind === 'tel'
     if (!manualNumeric && wantsNumeric !== numeric) { numeric = wantsNumeric; applyLayout() }
@@ -741,4 +770,4 @@ export function focusChanged(on, kind) {
   }
 }
 
-window.utKeyboard = {configure, focusChanged, placeNear}
+window.utKeyboard = {configure, focusChanged, placeNear, isOpen: () => open}

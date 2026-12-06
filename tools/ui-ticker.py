@@ -235,6 +235,42 @@ async def run(shots):
             await apply(c, {'clock': {'enabled': False, 'position': 'end', 'seconds': False, 'date': False, 'rows': 1}}, items(20))
             check('no clock when off', await c.eval("document.querySelector('.ut-clock') === null", False))
 
+            # ── slot of the keyboard's button ─────────────────────────────────
+            for mode in ('overlay', 'reserve'):
+                for pos in ('top', 'bottom'):
+                    for side in ('start', 'end'):
+                        await apply(c, {'mode': mode, 'position': pos, 'clock': {'enabled': True, 'position': 'end', 'seconds': False, 'date': False, 'rows': 1}}, items(20))
+                        await c.eval('window.utTicker.setSlot(null)')
+                        await asyncio.sleep(0.2)
+                        lanes0 = await c.eval("document.querySelector('.ut-lanes').clientWidth", False)
+                        bar0 = await c.eval("document.getElementById('ticker-host').offsetHeight", False)
+                        await c.eval(f"window.__layouts = 0; window.addEventListener('ut-ticker-layout', () => window.__layouts++); window.utTicker.setSlot('{side}')")
+                        await asyncio.sleep(0.3)
+                        got = json.loads(await c.eval("""JSON.stringify((() => {
+                            const bar = document.querySelector('.ut-bar'), slot = document.querySelector('.ut-slot'), host = document.getElementById('ticker-host')
+                            return {first: bar.firstElementChild.className, last: bar.lastElementChild.className, w: slot.offsetWidth, h: slot.offsetHeight,
+                                    lanes: document.querySelector('.ut-lanes').clientWidth, host: host.offsetHeight, layouts: window.__layouts}
+                        })())""", False))
+                        tag = f'slot {mode}/{pos}/{side}'
+                        edge = got['first'] if side == 'start' else got['last']
+                        check(f'{tag}: at the {side} of the bar', 'ut-slot' in edge, got)
+                        check(f'{tag}: lanes shrink by the slot width', lanes0 - got['lanes'] == got['w'] and got['w'] >= 40, (lanes0, got))
+                        check(f'{tag}: the bar keeps its height and the slot fills it', got['host'] == bar0 and got['h'] == bar0, (bar0, got))
+                        check(f'{tag}: the page was told', got['layouts'] >= 1, got)
+                        if side == 'end':
+                            await shot(f'slot-{mode}-{pos}')
+                        await c.eval('window.utTicker.setSlot(null)')
+                        await asyncio.sleep(0.2)
+                        check(f'{tag}: removing it gives the width back',
+                              await c.eval("document.querySelector('.ut-slot') === null && document.querySelector('.ut-lanes').clientWidth", False) is not None
+                              and await c.eval("document.querySelector('.ut-lanes').clientWidth", False) == lanes0)
+            await apply(c, {'mode': 'reserve', 'position': 'bottom'}, items(20))
+            await c.eval("window.utTicker.setSlot('end')")
+            await apply(c, {'enabled': False}, [])
+            await c.eval("window.utTicker.setSlot(null)")
+            await apply(c, {'mode': 'reserve', 'position': 'bottom'}, items(20))
+            check('a slot is dropped with the bar: a new bar starts without it', await c.eval("document.querySelector('.ut-slot') === null", False))
+
             # ── hostile feed ──────────────────────────────────────────────────
             bad = [{'time': __import__('time').time(), 'source': '[red]S', 'summary': '',
                     'title': '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>[bold red]RED[/] {title}', 'link': ''}]

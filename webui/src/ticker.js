@@ -31,6 +31,7 @@
 import {
   barHeight, fontPx, itemKey, LINE_HEIGHT, nextExpiry, parseTemplate, renderItem, resumeIndex, selectItems,
 } from './ticker-core.js'
+import {slotWidth} from './keyboard-dock.js'
 
 const MAX_PAGE_PX = 8192 // a composited layer should stay inside the smallest GPU texture
 const PAGES_AHEAD = 3 // the page on screen and the ones prepared behind it: tens of seconds of slack at any usable speed
@@ -50,6 +51,9 @@ const css = `
   padding: 0 .7em; font-weight: bold; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 999px rgba(128,128,128,.22); }
 #ticker-host .ut-clock.ut-start { border-right: 1px solid rgba(128,128,128,.5); }
 #ticker-host .ut-clock.ut-end { border-left: 1px solid rgba(128,128,128,.5); }
+#ticker-host .ut-slot { flex: 0 0 auto; }
+#ticker-host .ut-slot.ut-start { border-right: 1px solid rgba(128,128,128,.5); }
+#ticker-host .ut-slot.ut-end { border-left: 1px solid rgba(128,128,128,.5); }
 #ticker-host .ut-clock div { line-height: ${LINE_HEIGHT}; }
 #ticker-host .ut-clock .ut-date { font-weight: normal; font-size: .8em; line-height: 1.3; }
 `
@@ -57,7 +61,7 @@ const css = `
 const state = {
   cfg: null, key: '', parsed: null, items: [], itemsKey: '', selected: [], host: null, area: null,
   lanes: [], font: 0, lineH: 0, barH: 0, laneW: 0, hidden: false,
-  expiry: null, clockTimer: null, clockEl: null, clockText: '', clockMinW: 0, observer: null,
+  slotSide: null, slotEl: null, expiry: null, clockTimer: null, clockEl: null, clockText: '', clockMinW: 0, observer: null,
 }
 
 function ensureStyle() {
@@ -234,6 +238,37 @@ function applyHeight() {
   state.host.style.height = `${h}px`
   state.host.style.display = h ? '' : 'none'
   state.area.style.setProperty('--ticker-h', `${h}px`)
+  announce()
+}
+
+/** Tells the page the bar changed (size, slot, on or off): the keyboard's button follows it. */
+function announce() {
+  window.dispatchEvent(new Event('ut-ticker-layout'))
+}
+
+/** The slot of the keyboard's button at one end of the bar (the lanes and the clock shrink by its width). */
+function applySlot() {
+  const bar = state.host && state.host.querySelector('.ut-bar')
+  if (!bar) { state.slotEl = null; return }
+  const side = state.slotSide
+  if (!side) {
+    if (state.slotEl) state.slotEl.remove()
+    state.slotEl = null
+    return
+  }
+  if (!state.slotEl) state.slotEl = document.createElement('div')
+  state.slotEl.className = `ut-slot ut-${side}`
+  state.slotEl.style.width = `${slotWidth(state.barH)}px`
+  if (side === 'start') bar.prepend(state.slotEl)
+  else bar.appendChild(state.slotEl)
+}
+
+/** `'start'`, `'end'` or null: the keyboard asks for (or gives back) a slot of the bar for its button. */
+function setSlot(side) {
+  const next = side === 'start' || side === 'end' ? side : null
+  if (next === state.slotSide) return
+  state.slotSide = next
+  if (state.cfg && state.cfg.enabled) { applySlot(); relayout() }
 }
 
 // ── clock (static text: nothing animated) ────────────────────────────────────
@@ -319,6 +354,8 @@ function build() {
   bar.appendChild(lanes)
   if (state.clockEl && cfg.clock.position === 'end') bar.appendChild(state.clockEl)
   host.replaceChildren(bar)
+  state.slotEl = null
+  applySlot()
   tickClock() // the clock takes its width before the lanes are measured
   state.hidden = false
   applyHeight()
@@ -339,6 +376,7 @@ function relayout() {
   const before = state.font
   measure()
   if (state.font !== before) state.host.style.fontSize = `${state.font}px`
+  if (state.slotEl) state.slotEl.style.width = `${slotWidth(state.barH)}px`
   applyHeight()
   if (state.font !== before || laneW !== state.laneW) {
     state.laneW = laneW
@@ -364,6 +402,8 @@ function teardown() {
     state.area.dataset.ticker = 'off'
     state.area.style.setProperty('--ticker-h', '0px')
   }
+  state.slotEl = null
+  announce()
 }
 
 // ── public ───────────────────────────────────────────────────────────────────
@@ -411,6 +451,7 @@ window.utTicker = {
   configure,
   setItems,
   update,
+  setSlot,
   destroy() { teardown(); state.cfg = null; state.key = '' },
   /* for tests and the console */
   inspect: () => ({
