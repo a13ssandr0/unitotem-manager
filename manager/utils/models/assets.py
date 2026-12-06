@@ -453,6 +453,11 @@ class AssetsManager(BaseModel, validate_assignment=True):
         self._waiting_evt.clear()
         self._waiting_timer.set_timeout(self.current.duration or inf)
 
+    def restart_current(self):
+        """The current asset is shown again in place (a page reload): its duration starts over, the position stays."""
+        self._last_change_time = time()
+        self._waiting_timer.set_timeout(self.current.duration or inf)
+
     def revalidate_current(self):
         """Re-pick what should be playing after the set of enabled assets changed.
 

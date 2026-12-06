@@ -353,6 +353,17 @@ class Scheduler(WSAPIBase):
         playlists_manager.get(playlist_id).goto_a(index)
 
     @UserPerms.requires.scheduler
+    async def reload_pages(self, playlist_id: str):
+        """Reloads the web page that every viewer pane playing this playlist shows; answers how many panes were asked."""
+        try:
+            playlists_manager.get(playlist_id)
+            from webview.controller import WebviewManager
+            count = await WebviewManager.get_instance().reload_pages(playlist_id)
+        except (KeyError, RuntimeError) as e:
+            return WSResponse(error=str(e), count=0)
+        return WSResponse(playlist_id=playlist_id, count=count)
+
+    @UserPerms.requires.scheduler
     def previous_asset(self, playlist_id: Optional[str] = None):
         playlists_manager.get(playlist_id).prev_a()
 

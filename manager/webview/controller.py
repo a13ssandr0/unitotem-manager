@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
@@ -11,7 +12,7 @@ from loguru import logger
 from api.commons import SHUTDOWN_EVENT
 from utils import changes
 from utils.outputs import find_renamed
-from utils.models.assets import Asset, AssetsManager, first_boot, idle_asset, no_assets
+from utils.models.assets import Asset, AssetsManager, MediaType, first_boot, idle_asset, no_assets
 from utils.models.command_line import cmdargs
 from utils.ticker import push as ticker_push
 from utils.models import layout as layouts
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 
 
 _FIT_NAMES = ('contain', 'cover', 'fill')
+RELOAD_GAP_S = 1.0     # calls of the reload button closer than this to the previous one are ignored
 
 
 def show_payload(asset: Asset, window_id: int, page: int = 0, pane: Optional[int] = None) -> dict:
@@ -135,6 +137,27 @@ class PlaylistLoop:
             await self.remote_ws.multicast(
                 webview_id, 'Show', **show_payload(asset, window_id, self.playlist.current_page, pane))
 
+    def web_page_showing(self) -> bool:
+        """Whether the current asset of this playlist is a web page (a PDF is drawn by the viewer, never reloaded)."""
+        if not self.playlist.has_enabled():
+            return False
+        asset = self.playlist.current
+        if asset.media_type not in (MediaType.web, MediaType.undefined):
+            return False
+        return not (asset.url.startswith('file:') and asset.url.lower().endswith('.pdf'))
+
+    async def reload_pages(self) -> int:
+        """Asks every pane of this playlist to reload its page, when the current asset is a web page: the pane and the playlist
+        position stay, the duration of the asset starts over. Returns the number of panes asked."""
+        if not self.web_page_showing():
+            return 0
+        targets = sorted(self.assigned_webviews)
+        for webview_id, window_id, pane in targets:
+            await self.remote_ws.multicast(webview_id, 'ReloadPage', nocache=True, window_id=window_id, pane=pane)
+        if targets:
+            self.playlist.restart_current()     # the page is shown again: its time starts over
+        return len(targets)
+
     async def send_audio(self, asset: Asset):
         """Volume and mute of `asset`, edited while it is the one on screen, to every pane of this playlist: the media
         keeps playing, a new Show would restart it."""
@@ -159,6 +182,7 @@ class WebviewManager:
     def __init__(self, remote_ws: WSManager):
         self.remote_ws = remote_ws
         self._loops: dict[str, PlaylistLoop] = {}       # playlist_id → loop
+        self._reloads: dict[str, tuple[float, int]] = {}    # playlist_id → (monotonic time, panes asked) of the last page reload
         self._webviews: dict[str, dict] = {}             # instance_id → info dict
         # (instance_id, screen_name) → playlist_id. Keyed on the screen, not on
         # the viewer: one screen is one window, and a node driving two screens
@@ -808,6 +832,20 @@ class WebviewManager:
         self._pending_window_assignments.pop(webview_id, None)
         self._legacy_assignments.pop(webview_id, None)
         self._save_assignments()
+
+    async def reload_pages(self, playlist_id: str) -> int:
+        """Reloads the web page shown by every pane that plays `playlist_id`; returns how many panes were asked.
+        A call within RELOAD_GAP_S of the previous one for the same playlist is ignored and answers what that one did."""
+        loop = self._loops.get(playlist_id)
+        if loop is None:
+            raise KeyError(f'Playlist {playlist_id!r} not found')
+        now = time.monotonic()
+        last = self._reloads.get(playlist_id)
+        if last is not None and now - last[0] < RELOAD_GAP_S:
+            return last[1]
+        count = await loop.reload_pages()
+        self._reloads[playlist_id] = (now, count)
+        return count
 
     def refresh_viewer(self, webview_id: str):
         """Show again, now, what each pane of a viewer is playing (its files have just arrived)."""

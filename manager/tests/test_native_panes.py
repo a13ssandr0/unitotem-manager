@@ -361,6 +361,36 @@ def test_idle_pages_do_not_count_for_the_screensaver_and_refresh(app):
     assert controller.refreshPages() is True and reloaded == [1]
 
 
+def test_reload_page_signals_only_a_web_page_of_a_known_pane(app, tmp_path):
+    controller = stage.StageController(debug_port=0, uploads_dir=str(tmp_path))
+    controller.setLayout({'area': {}, 'tree': TWO})
+    controller.paneReady(1)
+    controller.paneReady(2)
+    reloads = []
+    controller.paneReload.connect(lambda pane: reloads.append(pane))
+    controller.showAsset(2, {'src': 'https://example.com/a', 'container': 1})
+    assert controller.reloadPane(2) is True and reloads == [2]
+    controller.showAsset(0, {'src': 'https://example.com/main', 'container': 1})
+    assert controller.reloadPane(0) is True and reloads == [2, 1]                # omitted: the main pane
+    controller.showAsset(2, {'src': 'https://x/a.png', 'container': 2})
+    controller.showAsset(0, {'src': 'https://x/v.mp4', 'container': 3})
+    controller.showAsset(1, {'src': 'https://localhost/pdf-view?file=deck.pdf&page=1', 'container': 1})
+    controller.showAsset(2, {'src': 'https://localhost/unitotem-no-assets', 'container': 1, 'idle': True})
+    assert controller.reloadPane(2) is False and controller.reloadPane(0) is False and controller.reloadPane(1) is False
+    assert controller.reloadPane(7) is False                                    # a pane the layout does not have
+    assert reloads == [2, 1]
+
+
+def test_reload_page_of_a_pdf_pane_is_refused(app, tmp_path):
+    controller = stage.StageController(debug_port=0, uploads_dir=str(tmp_path))
+    controller.paneReady(1)
+    reloads = []
+    controller.paneReload.connect(lambda pane: reloads.append(pane))
+    controller.showAsset(0, {'src': 'https://localhost/pdf-view?file=deck.pdf&page=1', 'container': 1})
+    assert controller.book.current(1)['container'] == 'pdf'
+    assert controller.reloadPane(0) is False and reloads == []
+
+
 def test_identify_and_idle_properties(app):
     controller = stage.StageController(debug_port=0)
     controller.identify({'name': 'HDMI-A-1', 'caption': 'Screen 2', 'ms': 10})

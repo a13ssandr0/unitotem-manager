@@ -66,6 +66,8 @@ export interface Api {
     playlists: ApiCall<Record<string, never>>
     /** [requires: scheduler] */
     previous_asset: ApiCall<{ playlist_id?: null | string }>
+    /** Reloads the web page that every viewer pane playing this playlist shows; answers how many panes were asked. [requires: scheduler] */
+    reload_pages: ApiCall<{ playlist_id: string }>
     /** [requires: scheduler] */
     rename_playlist: ApiCall<{ playlist_id: string; name: string }>
     /** [requires: scheduler] */

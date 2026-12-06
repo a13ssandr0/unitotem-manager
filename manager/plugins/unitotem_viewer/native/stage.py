@@ -48,6 +48,7 @@ class StageController(QObject):
     paneShow = Signal(int, 'QVariantMap')                   # pane id, normalised payload (see `normalize_show`)
     paneAssetAudio = Signal(int, float, bool)
     refreshRequested = Signal()                              # reload the web pages
+    paneReload = Signal(int)                                 # reload the page of one pane
     # to the integration
     saverDismissed = Signal()                                # a touch ended the screensaver
     reloaded = Signal()                                      # the web pages were reloaded (`refreshPages`)
@@ -453,6 +454,17 @@ class StageController(QObject):
             self.refreshRequested.emit()
             self.reloaded.emit()
         return did
+
+    @Slot(int, result=bool)
+    def reloadPane(self, pane: int) -> bool:
+        """`ReloadPage`: reloads the web page of one pane (the main one for 0); an idle scene, an image, a video or a PDF is left alone.
+        Returns whether the pane showed a web page."""
+        target = self.book.explicit(pane) or self.book.main
+        shown = self.book.current(target)
+        if shown is None or shown['container'] != 'web' or shown['idle']:
+            return False
+        self.paneReload.emit(target)
+        return True
 
     @Slot()
     def noteActivity(self) -> None:

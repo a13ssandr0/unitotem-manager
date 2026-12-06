@@ -512,6 +512,8 @@ class NativeViewerApp:
                 state.turned_by_output = bool(data.get('ok'))
                 state.show_turn()
                 self._notify_screens_changed()
+        elif target == 'ReloadPage' and state:
+            state.reload_page(data)
         elif target == 'Identify':
             name = data.get('screen_name')
             self._identify(name if isinstance(name, str) else None)

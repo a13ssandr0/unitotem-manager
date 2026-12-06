@@ -17,7 +17,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 _APP = QtGui.QGuiApplication.instance() or QtGui.QGuiApplication(sys.argv[:1])
 
 from unitotem_viewer.native import app as app_mod, panes, pdf, stage as stage_mod  # noqa: E402
-from unitotem_viewer.native.windows import NativeWindow  # noqa: E402
+from unitotem_viewer.native.windows import NativeWindow, WindowState  # noqa: E402
 
 
 def localise(controller, payload):
@@ -400,6 +400,31 @@ def test_field_reported_with_one_window_goes_to_the_main_pane():
     app = bare_app(windows={1: only})
     app._field_reported('https://unknown.example/', [1, 2, 3, 4, 100, 50])
     assert only.stage.reports == [(0, [1.0, 2.0, 3.0, 4.0, 100.0, 50.0])]
+
+
+class ReloadStage:
+    def __init__(self):
+        self.reloads = []
+
+    def reloadPane(self, pane):
+        self.reloads.append(pane)
+        return True
+
+
+def test_reload_page_command_reaches_the_state_of_its_window():
+    stage = ReloadStage()
+    app = bare_app(windows={2: SimpleNamespace(state=WindowState(2, stage))})
+    app._handle_command({'target': 'ReloadPage', 'window_id': 2, 'pane': 3})
+    app._handle_command({'target': 'ReloadPage', 'window_id': 2})
+    assert stage.reloads == [3, 0]
+
+
+def test_reload_page_of_an_unknown_window_does_nothing():
+    stage = ReloadStage()
+    app = bare_app(windows={2: SimpleNamespace(state=WindowState(2, stage))})
+    app._handle_command({'target': 'ReloadPage', 'window_id': 9, 'pane': 3})
+    app._handle_command({'target': 'ReloadPage', 'pane': 3})
+    assert stage.reloads == []
 
 
 def test_refresh_wifi_hands_the_hotspot_to_every_stage(monkeypatch):

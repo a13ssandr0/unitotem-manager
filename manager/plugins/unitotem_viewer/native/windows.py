@@ -7,7 +7,7 @@ window's `StageController`. `NativeWindow` is the Qt side: a frameless fullscree
 `unitotem-<id>` (what the compositor's window rules see), whose scene is `qml/Stage.qml` with the controller as the context property `stage`.
 
 Slots a stage may offer beyond the base set are optional and called by name (`StageHooks`): `configureSaver(enabled, homeUrl)`,
-`showSaver() -> bool`, `refreshPages() -> bool`, `touchSetup(state)`, `setKeyboard(config)`, `keyboardFocus(focused, kind)`; and its
+`showSaver() -> bool`, `refreshPages() -> bool`, `reloadPane(pane) -> bool`, `touchSetup(state)`, `setKeyboard(config)`, `keyboardFocus(focused, kind)`; and its
 optional signals `saverDismissed`, `reloaded`, `activity`.
 """
 from pathlib import Path
@@ -142,6 +142,14 @@ class WindowState:
         if pane is False:
             return
         self.stage.setAssetAudio(pane or 0, protocol.number(data.get('volume', 1.0), 0.0, 1.0, 1.0), bool(data.get('muted', False)))
+
+    def reload_page(self, data: dict) -> bool:
+        """`ReloadPage {pane}`: the page of one pane is loaded again (same address, the old content stays until the new one is ready).
+        Returns whether the pane showed a web page."""
+        pane = protocol.pane_id(data.get('pane'))
+        if pane is False:
+            return False
+        return bool(self.hooks.call('reloadPane', pane or 0, default=False))
 
     def set_audio_output(self, device):
         self.stage.setAudioOutput(device if isinstance(device, str) and len(device) <= 256 else '')

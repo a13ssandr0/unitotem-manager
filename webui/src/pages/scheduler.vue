@@ -15,8 +15,9 @@
             <div class="d-flex align-center">
               <v-btn icon="mdi-cog" title="Settings" variant="text" density="compact" class="mr-4" @click="openSettings"></v-btn>
               <v-btn icon="mdi-arrow-left" title="Previous" @click="back" variant="text" density="compact"></v-btn>
-              <v-btn icon title="Reload" @click="reload" variant="text" density="compact">
-                <v-icon :class="{ 'rotate-once': isReloading }">mdi-reload</v-icon>
+              <v-btn icon title="Reload the page on screen" data-test="reload-page" @click="reload" variant="text" density="compact"
+                     :disabled="!canReload">
+                <v-icon :class="{ 'rotating': isReloading }">mdi-reload</v-icon>
               </v-btn>
               <v-btn icon="mdi-arrow-right" title="Next" @click="next" variant="text" density="compact"></v-btn>
               <v-btn color="blue" prepend-icon="mdi-link-plus" class="ml-4" @click="openAddUrlDialog">
@@ -477,6 +478,7 @@ import {ref, reactive, computed, watch, onMounted, onBeforeUnmount} from 'vue';
 import wasmUrl from 'mediainfo.js/MediaInfoModule.wasm?url';
 import {assess, looksLikeVideo} from '@/utils/mediaAssess';
 import {probeVideo} from '@/utils/mediaProbe';
+import {isWebAsset, reloadNotice} from '@/utils/reloadPage';
 import {dragNames, droppedFiles, hasFiles, insertIndex} from '@/utils/fileDrop';
 
 const mediaFiles = ref({});
@@ -631,17 +633,22 @@ const notify = (text, color = 'success') => {
 };
 
 
-// Asks the server again for everything this page shows: the playlists, the files and the selected playlist
+// Reloads the web page the viewer shows for the selected playlist; the icon turns until the server answers
+const canReload = computed(() => !!selectedPlaylist.value && isWebAsset(current_asset.value));
+let reloadTimer = null;
 const reload = () => {
-  if (isReloading.value) return;
+  if (isReloading.value || !canReload.value) return;
   isReloading.value = true;
-  api.Scheduler.playlists();
-  api.Scheduler.files();
-  refreshPlaylist();
-  setTimeout(() => {
-    isReloading.value = false;
-  }, 500); // Durata dell'animazione
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => { isReloading.value = false; }, 5000); // no answer: the button works again
+  api.Scheduler.reload_pages({playlist_id: selectedPlaylist.value});
 };
+api.Scheduler.reload_pages.on(data => {
+  clearTimeout(reloadTimer);
+  isReloading.value = false;
+  const text = reloadNotice(data);
+  if (text) notify(text, data?.error ? 'error' : 'info');
+});
 
 const back = () => {api.Scheduler.previous_asset({playlist_id: selectedPlaylist.value})};
 const next = () => {api.Scheduler.next_asset({playlist_id: selectedPlaylist.value})};
@@ -1118,11 +1125,11 @@ const onDraggableUpdate = (event) => {
   max-width: 1px;
 }
 
-.rotate-once {
-  animation: rotate-once 0.5s linear;
+.rotating {
+  animation: rotating 0.5s linear infinite;
 }
 
-@keyframes rotate-once {
+@keyframes rotating {
   from {
     transform: rotate(0deg);
   }

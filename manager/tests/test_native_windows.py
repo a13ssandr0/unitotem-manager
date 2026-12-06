@@ -149,6 +149,29 @@ def test_identify(state, stage):
                            ('identify', {'name': 'HDMI-A-1', 'caption': '', 'ms': 5000})]
 
 
+def test_reload_page_names_the_pane_or_the_main_one(stage):
+    reloads = []
+    stage.reloadPane = lambda pane: reloads.append(pane) or True
+    state = WindowState(2, stage)
+    assert state.reload_page({'target': 'ReloadPage', 'window_id': 2}) is True
+    assert state.reload_page({'target': 'ReloadPage', 'window_id': 2, 'pane': 2}) is True
+    assert reloads == [0, 2]
+
+
+@pytest.mark.parametrize('pane', [True, 0, -3, 'x', 1.5])
+def test_reload_page_refuses_an_invalid_pane(stage, pane):
+    reloads = []
+    stage.reloadPane = lambda value: reloads.append(value) or True
+    assert WindowState(2, stage).reload_page({'pane': pane}) is False
+    assert reloads == []
+
+
+def test_reload_page_without_the_stage_slot_is_refused(stage):
+    assert WindowState(2, stage).reload_page({'pane': 2}) is False      # the stub has no reloadPane
+    assert WindowState(2, object()).reload_page({}) is False
+    assert stage.calls == []
+
+
 def test_turn_is_the_compositors_or_the_windows(stage):
     turns = []
     state = WindowState(0, stage, turn_view=lambda q, f: turns.append((q, f)))
