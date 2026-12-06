@@ -12,9 +12,9 @@ import re
 import time
 import unicodedata
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
-from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 log = logging.getLogger(__name__)
@@ -39,6 +39,36 @@ NUMERIC_ROWS = (('1', '2', '3'), ('4', '5', '6'), ('7', '8', '9'), ('{bksp}', '0
 NUMERIC_MANUAL_ROWS = (('1', '2', '3'), ('4', '5', '6'), ('7', '8', '9'), ('{abc}', '0', '{bksp}', '{enter}'))
 BRACED = re.compile(r'\{.+\}')
 LAYOUT_ID = re.compile(r'[A-Za-z0-9_-]{1,32}(?:/[A-Za-z0-9_-]{1,32})?')
+
+
+BUTTON_PX = 56
+BUTTON_MARGIN = 12
+BUTTON_POSITIONS = ('top-left', 'top', 'top-right', 'left', 'right', 'bottom-left', 'bottom', 'bottom-right')
+IDLE_MS = 60000           # the panel hides itself after this long without input
+
+
+def button_position(value) -> str:
+    """The configured position of the toggle button; bottom-right when it is not one of the eight."""
+    return value if isinstance(value, str) and value in BUTTON_POSITIONS else 'bottom-right'
+
+
+def button_slot(position, ticker, width: float, height: float) -> tuple:
+    """Where the toggle button sits in a layer of width x height pixels: (x, y, w, h, side).
+
+    It floats in its corner or edge (side '') unless that square overlaps the ticker bar `ticker` ((x, y, w, h), zero size when there is
+    none): then it is a slot of the bar, as high as the bar, at its start for the left positions and at its end for every other
+    (a slot in the middle of a centred position would split the lanes); side is 'start' or 'end'. Same rules as `buttonSlot` of
+    qml/Geometry.js, checked against it by test_native_layout.py."""
+    position = button_position(position)
+    size, margin = BUTTON_PX, BUTTON_MARGIN
+    left, right = 'left' in position, 'right' in position
+    x = max(0, margin if left else (width - size - margin if right else (width - size) / 2))
+    y = max(0, margin if position.startswith('top') else (height - size - margin if position.startswith('bottom') else (height - size) / 2))
+    tx, ty, tw, th = ticker
+    if not (tw > 0 and th > 0) or not (x < tx + tw and tx < x + size and y < ty + th and ty < y + size):
+        return x, y, size, size, ''
+    w = min(size, tw)
+    return (tx, ty, w, th, 'start') if left else (tx + tw - w, ty, w, th, 'end')
 
 
 def keyboard_dir() -> Optional[Path]:
@@ -407,3 +437,127 @@ class KeyboardModel(QObject):
     def reset(self) -> None:
         self._logic.reset()
         self._apply([])
+
+
+class IdleTimeout:
+    """Calls `on_expire` once when `timeout_s` passes without `touch()`; the clock and the scheduler are injected.
+
+    `schedule(delay_s, fn)` returns a handle with `cancel()` and runs `fn` once after the delay. `touch()` only moves the deadline: the
+    scheduled call checks it and sleeps again for what is left, so a burst of activity costs nothing."""
+
+    def __init__(self, timeout_s: float, on_expire: Callable[[], None], clock: Callable[[], float] = time.monotonic,
+                 schedule: Optional[Callable] = None):
+        self.timeout_s = float(timeout_s)
+        self._on_expire = on_expire
+        self._clock = clock
+        self._schedule = schedule
+        self._deadline = 0.0
+        self._handle = None
+        self.running = False
+
+    def start(self) -> None:
+        """Starts counting from now (a running timeout restarts)."""
+        self.running = True
+        self._deadline = self._clock() + self.timeout_s
+        if self._handle is None:
+            self._arm(self.timeout_s)
+
+    def touch(self) -> None:
+        if self.running:
+            self._deadline = self._clock() + self.timeout_s
+
+    def stop(self) -> None:
+        self.running = False
+        if self._handle is not None:
+            self._handle.cancel()
+            self._handle = None
+
+    def expired(self) -> bool:
+        return self.running and self._clock() >= self._deadline
+
+    def _arm(self, delay_s: float) -> None:
+        self._handle = self._schedule(max(0.0, delay_s), self._fire)
+
+    def _fire(self) -> None:
+        self._handle = None
+        if not self.running:
+            return
+        left = self._deadline - self._clock()
+        if left > 0:
+            self._arm(left)
+            return
+        self.running = False
+        self._on_expire()
+
+
+class _QtHandle:
+    def __init__(self, timer: QTimer):
+        self._timer = timer
+
+    def cancel(self) -> None:
+        self._timer.stop()
+
+
+@QmlElement
+class KeyboardIdle(QObject):
+    """Hides the keyboard panel after `timeoutMs` (IDLE_MS) without input: QML starts it while the panel shows, calls `activity()` for
+    every touch, key, move or focus report, and closes the panel on `expired`. `timeoutMs` is read at the next start or activity."""
+
+    expired = Signal()
+    runningChanged = Signal()
+    timeoutMsChanged = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._due: Optional[Callable] = None
+        self._timer.timeout.connect(self._due_call)
+        self._idle = IdleTimeout(IDLE_MS / 1000.0, self._expire, schedule=self._schedule)
+
+    def _schedule(self, delay_s: float, fn: Callable):
+        self._due = fn
+        self._timer.start(max(1, int(delay_s * 1000 + 0.999)))
+        return _QtHandle(self._timer)
+
+    def _due_call(self) -> None:
+        if self._due is not None:
+            self._due()
+
+    def _expire(self) -> None:
+        self.runningChanged.emit()
+        self.expired.emit()
+
+    def _get_timeout(self) -> int:
+        return int(round(self._idle.timeout_s * 1000))
+
+    def _set_timeout(self, value) -> None:
+        ms = max(50, min(24 * 3600 * 1000, int(value)))
+        if ms != self._get_timeout():
+            self._idle.timeout_s = ms / 1000.0
+            if self._idle.running:
+                self._idle.stop()
+                self._idle.start()
+            self.timeoutMsChanged.emit()
+
+    timeoutMs = Property(int, _get_timeout, _set_timeout, notify=timeoutMsChanged)
+    running = Property(bool, lambda s: s._idle.running, notify=runningChanged)
+
+    @Slot()
+    def start(self) -> None:
+        was = self._idle.running
+        self._idle.start()
+        if not was:
+            self.runningChanged.emit()
+
+    @Slot()
+    def stop(self) -> None:
+        was = self._idle.running
+        self._idle.stop()
+        if was:
+            self.runningChanged.emit()
+
+    @Slot()
+    def activity(self) -> None:
+        self._idle.touch()

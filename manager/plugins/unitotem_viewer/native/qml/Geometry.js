@@ -44,6 +44,33 @@ function tickerRect(area, mode, position, bar, width, height) {
     return [x[0], y[0], x[1], y[1]]
 }
 
+var BUTTON_PX = 56
+var BUTTON_MARGIN = 12
+var BUTTON_POSITIONS = ["top-left", "top", "top-right", "left", "right", "bottom-left", "bottom", "bottom-right"]
+
+// The configured position of the keyboard button, bottom-right when it is not one of the eight
+function buttonPosition(value) {
+    return BUTTON_POSITIONS.indexOf(value) >= 0 ? value : "bottom-right"
+}
+
+// Where the keyboard button sits in a layer of width x height pixels: [x, y, w, h, side]. It floats in its corner or edge
+// (side "") unless that square overlaps the ticker bar `ticker` ([x, y, w, h], zero size when there is none): then it is a
+// slot of the bar, as high as the bar, at its start for the left positions and at its end for every other (a slot in the middle
+// of a centred position would split the lanes); side is "start" or "end". Same rules as keyboard.py button_slot.
+function buttonSlot(position, ticker, width, height) {
+    position = buttonPosition(position)
+    var size = BUTTON_PX, margin = BUTTON_MARGIN
+    var left = position.indexOf("left") >= 0, right = position.indexOf("right") >= 0
+    var x = Math.max(0, left ? margin : (right ? width - size - margin : (width - size) / 2))
+    var y = Math.max(0, position.indexOf("top") === 0 ? margin
+        : (position.indexOf("bottom") === 0 ? height - size - margin : (height - size) / 2))
+    var tx = ticker[0], ty = ticker[1], tw = ticker[2], th = ticker[3]
+    if (!(tw > 0 && th > 0) || !(x < tx + tw && tx < x + size && y < ty + th && ty < y + size))
+        return [x, y, size, size, ""]
+    var w = Math.min(size, tw)
+    return left ? [tx, ty, w, th, "start"] : [tx + tw - w, ty, w, th, "end"]
+}
+
 // "contain" | "cover" | "fill" or a number -> 0 | 1 | 2
 function fitValue(fit) {
     if (fit === "cover" || fit === 1) return 1

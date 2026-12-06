@@ -26,6 +26,9 @@ Item {
     property real refWidth: 0           // window size for the font (percent of the smaller side); 0 = the window of this item
     property real refHeight: 0
     property bool syncRender: false
+    property real slotWidth: 0          // room kept at one end for the keyboard button, 0 = none
+    property string slotSide: "end"     // "start" | "end"
+    readonly property color fgColor: eng.fgColor
     readonly property real barHeight: eng.barHeight
     implicitHeight: eng.barHeight
 
@@ -37,13 +40,16 @@ Item {
 
 
     function applySize() { if (windowW > 0 && windowH > 0) eng.setSize(root.width, windowW, windowH) }
+    function applySlot() { eng.setSlot(slotWidth, slotSide) }
+    onSlotWidthChanged: applySlot()
+    onSlotSideChanged: applySlot()
     onWidthChanged: applySize()
     onWindowWChanged: applySize()
     onWindowHChanged: applySize()
     onConfigChanged: { eng.setConfig(root.config); applySize() }
     onItemsChanged: eng.setItems(root.items)
     onTimeChanged: if (time >= 0) eng.advance(time)
-    Component.onCompleted: { eng.setConfig(root.config); eng.setItems(root.items); applySize() }
+    Component.onCompleted: { applySlot(); eng.setConfig(root.config); eng.setItems(root.items); applySize() }
 
     FrameAnimation {
         running: root.active && root.time < 0 && eng.barHeight > 0

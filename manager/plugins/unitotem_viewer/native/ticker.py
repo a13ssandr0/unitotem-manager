@@ -1367,6 +1367,8 @@ class TickerEngine(QObject):
         self._lane_x = 0
         self._clock_x = 0
         self._clock_w = 0
+        self._slot_w = 0.0          # room kept at one end of the bar for the keyboard button
+        self._slot_end = False
         self._clock_img = QImage()
         self._clock_min = 0.0
         self._clock_text = ''
@@ -1423,6 +1425,19 @@ class TickerEngine(QObject):
         if self._cfg:
             self._relayout()
 
+    @Slot(float, str)
+    def setSlot(self, width, side):
+        """Keeps `width` pixels at the 'start' or the 'end' of the bar for a button: the lanes and the clock share the rest."""
+        width = float(width) if width == width and abs(width) != float('inf') else 0.0
+        width, end = max(0.0, width), side == 'end'
+        if (width, end) == (self._slot_w, self._slot_end):
+            return
+        self._slot_w, self._slot_end = width, end
+        if self._cfg:
+            self._relayout()
+        else:
+            self.layoutChanged.emit()
+
     def _get_sync(self):
         return self._sync
 
@@ -1466,6 +1481,15 @@ class TickerEngine(QObject):
     def _g_lane_x(self):
         return self._lane_x
     laneX = Property(int, _g_lane_x, notify=layoutChanged)
+
+    def _slot_span(self):
+        """(x, width) of the slot inside the bar, in whole pixels."""
+        total = int(round_half_up(self._width))
+        w = min(total, int(round_half_up(self._slot_w)))
+        return (total - w if self._slot_end else 0), w
+
+    slotX = Property(int, lambda s: s._slot_span()[0], notify=layoutChanged)
+    slotWidth = Property(int, lambda s: s._slot_span()[1], notify=layoutChanged)
 
     def _g_rows(self):
         return self._cfg['rows'] if self._cfg else 1
@@ -1574,11 +1598,14 @@ class TickerEngine(QObject):
 
     def _update_clock_geometry(self):
         cfg = self._cfg
+        slot_x, slot_w = self._slot_span()
+        left = float(slot_w if slot_x == 0 and slot_w else 0)            # free span [left, right) between the slot and the edge
+        right = float(slot_x if slot_x > 0 else int(round_half_up(self._width)) if slot_w else self._width)
         if not cfg['clock']['enabled']:
             self._clock_w = 0
             self._clock_x = 0
-            self._lane_x = 0
-            self._lane_w = max(0.0, self._width)
+            self._lane_x = int(left)
+            self._lane_w = max(0.0, right - left)
             self._clock_img = QImage()
             return
         time_text, date_text = self._clock_strings()
@@ -1587,13 +1614,13 @@ class TickerEngine(QObject):
         self._clock_min = max(self._clock_min, float(round_half_up(natural)))   # never narrower than it has been
         wpx = max(1, round_half_up(box_w))
         if cfg['clock']['position'] == 'start':
-            self._clock_x, self._lane_x = 0, wpx
-            self._lane_w = max(0.0, self._width - wpx)
+            self._clock_x, self._lane_x = int(left), int(left) + wpx
+            self._lane_w = max(0.0, right - self._lane_x)
         else:
-            self._clock_x = max(0, round_half_up(self._width - box_w))
-            wpx = int(round_half_up(self._width)) - self._clock_x if self._width else wpx
-            self._lane_x = 0
-            self._lane_w = float(self._clock_x)
+            self._clock_x = max(int(left), round_half_up(right - box_w))
+            wpx = int(round_half_up(right)) - self._clock_x if self._width else wpx
+            self._lane_x = int(left)
+            self._lane_w = float(self._clock_x) - left
         self._clock_w = wpx
         self._clock_img = render_clock(cfg, time_text, date_text, self._font, self._bar_h, box_w, natural, wpx)
         self.clockChanged.emit()

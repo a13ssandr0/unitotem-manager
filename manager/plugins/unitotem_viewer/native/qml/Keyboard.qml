@@ -2,6 +2,7 @@ import QtQuick
 import UniTotem.Native 1.0
 import "keyboard"
 import "keyboard/OneEuro.js" as OneEuro
+import "Geometry.js" as Geo
 
 // The on-screen keyboard over the stage: the toggle button, the panel (header, keys, resize grip), the variants popup and the
 // key preview. Drawn after keyboard.js of the CEF viewer, with its sizes at 1:1. The keys come from KeyboardModel (keyboard.py),
@@ -14,6 +15,11 @@ Item {
     property var fieldRect: null
     // set by Stage.qml while the page is inert: no button and no panel
     property bool inert: false
+    // set by Stage.qml: [x, y, w, h, side] of the toggle button (Geometry.js buttonSlot): a slot of the ticker bar or the floating square
+    property var slot: Geo.buttonSlot(position, [0, 0, 0, 0], width, height)
+    // colour of the glyph in a ticker slot (the bar's text colour)
+    property color slotColor: "#ffffff"
+    readonly property bool integrated: slot[4] !== ""
 
     readonly property int buttonPx: 56
     readonly property int headerPx: 40
@@ -65,6 +71,20 @@ Item {
         onText: (text) => stage.typeText(text)
         onKey: (name) => stage.pressKey(name)
     }
+
+    KeyboardIdle {
+        id: idle
+        onExpired: {
+            // a key held down is input: the timeout starts again
+            if (root.press) idle.start()
+            else root.close()
+        }
+    }
+    readonly property bool panelOn: opened && !inert
+    onPanelOnChanged: if (panelOn) idle.start(); else idle.stop()
+    // test hook: the board harness may shorten the time before the panel is shown
+    property alias idleTimeoutMs: idle.timeoutMs
+    function activity() { idle.activity() }
 
     Connections {
         target: stage
@@ -149,6 +169,7 @@ Item {
     // A focus report (on, or a touch on a field that already has the focus) opens the keyboard; losing the focus closes what
     // opened itself. The visitor's own opening stays until X or the button.
     function focusReport() {
+        idle.activity()
         if (!stage.keyboardFocused) {
             if (!openedByUser) opened = false
             return
@@ -161,10 +182,14 @@ Item {
         placeNear()
     }
 
+    function close() {
+        opened = false
+        openedByUser = false
+    }
+
     function toggleByButton() {
         if (opened) {
-            opened = false
-            openedByUser = false
+            close()
         } else {
             defaultBox()                       // a button opening starts where the keyboard always starts
             opened = true
@@ -174,22 +199,25 @@ Item {
 
     // ── toggle button ──
 
-    Rectangle {
+    // Floating square, or exactly the slot the ticker bar keeps for it (no background of its own: the bar's)
+    Item {
         id: toggle
         visible: root.stageConfig.enabled !== false && !root.inert
-        width: root.buttonPx
-        height: root.buttonPx
-        radius: 12
-        color: "#d91e1e1e"                     // rgba(30, 30, 30, .85)
-        x: Math.max(0, root.position.includes("left") ? 12
-            : (root.position.includes("right") ? root.width - root.buttonPx - 12 : (root.width - root.buttonPx) / 2))
-        y: Math.max(0, root.position.startsWith("top") ? 12
-            : (root.position.startsWith("bottom") ? root.height - root.buttonPx - 12 : (root.height - root.buttonPx) / 2))
+        x: root.slot[0]
+        y: root.slot[1]
+        width: root.slot[2]
+        height: root.slot[3]
+        Rectangle {
+            anchors.fill: parent
+            visible: !root.integrated
+            radius: 12
+            color: "#d91e1e1e"                 // rgba(30, 30, 30, .85)
+        }
         VectorText {
             anchors.centerIn: parent
             text: "⌨"
-            pixelSizeF: 28
-            color: "#ffffff"
+            pixelSizeF: root.integrated ? Math.max(8, Math.min(parent.height, parent.width) / 2) : 28
+            color: root.integrated ? root.slotColor : "#ffffff"
         }
         MouseArea {
             anchors.fill: parent
@@ -218,6 +246,29 @@ Item {
         // swallows the pointer over the panel (the gaps between the keys included)
         MouseArea {
             anchors.fill: parent
+            onPressed: (mouse) => idle.activity()
+        }
+
+        // Passive: any touch or pointer movement over the panel is input and nothing is consumed
+        // (the page and the ticker move under a resting pointer, which Qt answers with hover events at the same place: not input)
+        HoverHandler {
+            property point last: Qt.point(-1, -1)
+            onPointChanged: {
+                if (point.position !== last) {
+                    last = point.position
+                    idle.activity()
+                }
+            }
+        }
+        PointHandler {
+            property point last: Qt.point(-1, -1)
+            onActiveChanged: idle.activity()
+            onPointChanged: {
+                if (point.position !== last) {
+                    last = point.position
+                    idle.activity()
+                }
+            }
         }
 
         Rectangle {
@@ -253,6 +304,7 @@ Item {
                     root.moving = true
                 }
                 onPositionChanged: (mouse) => {
+                    idle.activity()
                     const p = mapToItem(root, mouse.x, mouse.y)
                     const t = Date.now()
                     const x = filterX(p.x, t)
@@ -289,10 +341,7 @@ Item {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: {
-                        root.opened = false
-                        root.openedByUser = false
-                    }
+                    onClicked: root.close()
                 }
             }
         }
@@ -382,6 +431,7 @@ Item {
                     lastY = p.y
                 }
                 onPositionChanged: (mouse) => {
+                    idle.activity()
                     const p = mapToItem(root, mouse.x, mouse.y)
                     const t = Date.now()
                     const x = filterX(p.x, t)
@@ -446,6 +496,7 @@ Item {
     }
 
     function keyDown(item, mx, my) {
+        idle.activity()
         cancelPress()
         const d = item.keyData
         if (!d || d.fn === "gap") return
@@ -462,11 +513,13 @@ Item {
     }
 
     function keyMove(item, mx, my) {
+        idle.activity()
         if (!press || press.item !== item || !press.long) return
         altLit = pickVariant(item.mapToItem(root, mx, my))
     }
 
     function keyUp(item, mx, my, inside) {
+        idle.activity()
         if (!press || press.item !== item) return
         const p = press
         let chosen = -1
@@ -593,7 +646,7 @@ Item {
         id: repeatTimer
         interval: 60
         repeat: true
-        onTriggered: if (root.press) kbd.tap(root.press.id)
+        onTriggered: if (root.press) { idle.activity(); kbd.tap(root.press.id) }
     }
 
     // ── variants and preview: drawn above the panel, no pointer events of their own ──

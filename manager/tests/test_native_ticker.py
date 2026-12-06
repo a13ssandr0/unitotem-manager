@@ -467,3 +467,82 @@ def test_glyphs_are_on_the_quarter_pixel_grid(qapp):
 def test_decoration_and_background_are_pixel_aligned(qapp):
     runs, width = T.layout_headline(T.parse_template('[u on red]ab[/]'), item(), '', 24.0, 'en-GB')[0], 0
     assert runs[0].pad == pytest.approx(6.0)
+
+
+# ── keyboard button slot: a fixed span at one end of the bar ─────────────────
+
+def _spans(e):
+    """Pixel spans [x0, x1) of the slot, the clock (when on) and the lanes: they tile the bar."""
+    spans = [(e.slotX, e.slotX + e.slotWidth)]
+    if e.clockOn:
+        spans.append((e.clockX, e.clockX + e.clockWidth))
+    spans.append((e.laneX, e.laneX + int(round(e.laneWidth))))
+    return sorted(s for s in spans if s[1] > s[0])
+
+
+@pytest.mark.parametrize('width', [1080.0, 1366.0, 1920.0, 2559.0])
+@pytest.mark.parametrize('clock_on', [False, True])
+@pytest.mark.parametrize('clock_pos', ['start', 'end'])
+@pytest.mark.parametrize('side', ['start', 'end'])
+@pytest.mark.parametrize('slot', [0, 56])
+def test_slot_clock_and_lanes_tile_the_bar(qapp, width, clock_on, clock_pos, side, slot):
+    clock = {'enabled': clock_on, 'position': clock_pos, 'date': True, 'rows': 2, 'seconds': False}
+    e = engine(qapp, {'clock': clock}, width)
+    e.setSlot(slot, side)
+    spans = _spans(e)
+    assert spans[0][0] == 0 and spans[-1][1] == int(width)
+    for a, b in zip(spans, spans[1:]):
+        assert a[1] == b[0]
+    assert e.slotWidth == slot
+    assert e.slotX == (0 if side == 'start' else int(width) - slot)
+    if slot:
+        edge = spans[0] if side == 'start' else spans[-1]
+        assert edge == (e.slotX, e.slotX + slot)
+
+
+def test_slot_zero_leaves_the_layout_unchanged(qapp):
+    for pos in ('start', 'end'):
+        clock = {'enabled': True, 'position': pos, 'date': False, 'rows': 1, 'seconds': True}
+        a = engine(qapp, {'clock': clock})
+        b = engine(qapp, {'clock': clock})
+        b.setSlot(56, 'end')
+        b.setSlot(0, 'end')
+        assert (a.laneX, a.laneWidth, a.clockX, a.clockWidth) == (b.laneX, b.laneWidth, b.clockX, b.clockWidth)
+        assert a.slotWidth == 0
+
+
+def test_slot_shrinks_the_lanes_by_its_width_and_rebuilds_them(qapp):
+    e = engine(qapp, {'clock': {'enabled': False}})
+    resets = []
+    e.lanesReset.connect(lambda: resets.append(1))
+    full = e.laneWidth
+    e.setSlot(56, 'start')
+    assert e.laneX == 56 and e.laneWidth == full - 56 and resets
+    n = len(resets)
+    e.setSlot(56, 'start')
+    assert len(resets) == n                                 # same slot: nothing to do
+    e.setSlot(56, 'end')
+    assert e.laneX == 0 and e.laneWidth == full - 56
+
+
+def test_slot_is_sanitised_and_clamped(qapp):
+    e = engine(qapp, {'clock': {'enabled': False}}, 100.0)
+    e.setSlot(float('nan'), 'end')
+    assert e.slotWidth == 0
+    e.setSlot(-5, 'start')
+    assert e.slotWidth == 0
+    e.setSlot(1e9, 'end')
+    assert e.slotWidth == 100 and e.laneWidth == 0
+    e.setSlot(56, 'bogus')
+    assert e.slotX == 0                                      # an unknown side is the start
+
+
+def test_slot_before_config_applies_at_setup(qapp):
+    e = T.TickerEngine()
+    e.sync = True
+    e.nowMs = 2000 * 1000.0
+    e.setSlot(56, 'end')
+    e.setItems(ITEMS)
+    e.setSize(1920.0, 1920.0, 1080.0)
+    e.setConfig({**CFG, 'clock': {'enabled': False}})
+    assert e.slotX == 1864 and e.laneWidth == 1864

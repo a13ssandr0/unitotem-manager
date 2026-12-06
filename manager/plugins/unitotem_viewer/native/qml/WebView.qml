@@ -1,5 +1,6 @@
 import QtQuick
 import QtWebEngine
+import UniTotem.Native 1.0
 
 // Web page of a pane: a top-level QtWebEngine page with the kiosk rules of the viewer (no dialogs, no popups, no downloads, no permission
 // prompts). `ready` is the moment the pane may show it: load finished, load failed (the error page is shown) or loadTimeoutMs.
@@ -16,21 +17,42 @@ Item {
     property string bgColor: ""
     property bool active: true
     property alias view: web
+    property alias loadRetry: retry
     readonly property bool loading: web.loading
     signal loaded()
     signal failed(string reason)
     signal ready()
 
     property bool _revealed: true
+    property bool _retryWaiting: false
+
+    // A failed load is retried with backoff and when the network returns; a frozen page waits until it is active
+    LoadRetry {
+        id: retry
+        objectName: "loadRetry"
+        onRetry: {
+            if (root.active) web.reload()
+            else root._retryWaiting = true
+        }
+    }
+    onActiveChanged: {
+        if (active && _retryWaiting) {
+            _retryWaiting = false
+            web.reload()
+        }
+    }
 
     // Opens a page; `ready` follows once it has loaded or after loadTimeoutMs
     function open(address) {
         _revealed = false
         timeout.restart()
+        retry.reset()
+        _retryWaiting = false
         url = address
     }
 
     function reload() {
+        retry.reset()
         web.reload()
     }
 
@@ -86,10 +108,14 @@ Item {
 
         onLoadingChanged: function (request) {
             if (request.status === WebEngineView.LoadSucceededStatus) {
+                retry.succeeded()
                 root.loaded()
                 root._reveal()
             } else if (request.status === WebEngineView.LoadFailedStatus) {
-                root.failed(request.errorString)
+                // failed() is reported once per episode; the retries are logged by LoadRetry
+                var firstFailure = retry.attempts === 0
+                retry.failed(String(root.url), request.errorDomain, request.errorCode)
+                if (firstFailure || retry.attempts === 0) root.failed(request.errorString)
                 root._reveal()
             }
         }

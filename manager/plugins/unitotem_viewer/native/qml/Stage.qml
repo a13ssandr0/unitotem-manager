@@ -33,6 +33,11 @@ Item {
     readonly property real tickerWidth: Geo.tickerRect(stage.area, stage.tickerMode, stage.tickerPosition, 1, width, height)[2]
     readonly property var tickerBox: Geo.tickerRect(stage.area, stage.tickerMode, stage.tickerPosition, tickerBar, width, height)
 
+    // The keyboard button: floating, or a slot of the ticker bar when its square would overlap the bar
+    readonly property var buttonSlot: Geo.buttonSlot(stage.keyboardConfig.button_position,
+        (!!stage.keyboardConfig.enabled && stage.contentVisible) ? tickerBox : [0, 0, 0, 0], width, height)
+    readonly property bool buttonInBar: buttonSlot[4] !== ""
+
     WebEngineProfilePrototype {
         id: webProfilePrototype
         storageName: "unitotem"
@@ -115,6 +120,8 @@ Item {
                 item.config = Qt.binding(function () { return stage.tickerConfig })
                 item.items = Qt.binding(function () { return stage.tickerItems })
                 item.active = Qt.binding(function () { return stage.active && stage.contentVisible })
+                item.slotWidth = Qt.binding(function () { return root.buttonInBar ? root.buttonSlot[2] : 0 })
+                item.slotSide = Qt.binding(function () { return root.buttonInBar ? root.buttonSlot[4] : "end" })
             }
         }
     }
@@ -127,6 +134,10 @@ Item {
         visible: !stage.saverUp
         active: !!stage.keyboardConfig.enabled
         source: "Keyboard.qml"
+        onLoaded: {
+            item.slot = Qt.binding(function () { return root.buttonSlot })
+            item.slotColor = Qt.binding(function () { return tickerLoader.item ? tickerLoader.item.fgColor : "#ffffff" })
+        }
     }
 
     // The focused text field of a page, in stage pixels, for the keyboard to sit next to

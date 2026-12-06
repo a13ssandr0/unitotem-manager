@@ -309,3 +309,95 @@ def test_geometry_js_equals_python():
         assert tuple(int(v) for v in js) == layout.pane_pixels(rect, area, mode, position, bar, width, height)
         js = tickerRect.call([engine.toScriptValue(v) for v in (area, mode, position, bar, width, height)]).toVariant()
         assert tuple(int(v) for v in js) == layout.ticker_pixels(area, mode, position, bar, width, height)
+
+
+# ── keyboard button: floating, or a slot of the ticker bar ──
+
+POSITIONS = ['top-left', 'top', 'top-right', 'left', 'right', 'bottom-left', 'bottom', 'bottom-right']
+NO_BAR = (0, 0, 0, 0)
+
+
+def slot_of(position, ticker, width=1920, height=1080):
+    kb = pytest.importorskip('unitotem_viewer.native.keyboard')
+    return kb.button_slot(position, ticker, width, height)
+
+
+def bar(area, mode, position, height, width=1920, window=1080):
+    return layout.ticker_pixels(area, mode, position, height, width, window)
+
+
+FULL = layout.sanitize_area({})
+
+
+@pytest.mark.parametrize('position', POSITIONS)
+def test_button_floats_without_a_bar(position):
+    x, y, w, h, side = slot_of(position, NO_BAR)
+    assert (w, h, side) == (56, 56, '')
+    assert (x == 12) == ('left' in position) and (y == 12) == position.startswith('top')
+
+
+def test_button_unknown_position_is_bottom_right():
+    assert slot_of('middle', NO_BAR) == slot_of('bottom-right', NO_BAR) == (1920 - 56 - 12, 1080 - 56 - 12, 56, 56, '')
+    assert slot_of(None, NO_BAR)[4] == ''
+
+
+@pytest.mark.parametrize('mode', ['overlay', 'reserve'])
+@pytest.mark.parametrize('bar_pos', ['top', 'bottom'])
+@pytest.mark.parametrize('position', POSITIONS)
+def test_button_joins_the_bar_it_overlaps(mode, bar_pos, position):
+    t = bar(FULL, mode, bar_pos, 62)
+    x, y, w, h, side = slot_of(position, t)
+    on_edge = position.startswith(bar_pos)
+    if not on_edge:
+        assert side == '' and (w, h) == (56, 56)           # middle and opposite edge: nothing overlaps
+        return
+    assert (y, w, h) == (t[1], 56, 62)
+    assert side == ('start' if 'left' in position else 'end')
+    assert x == (t[0] if side == 'start' else t[0] + t[2] - 56)
+
+
+def test_centred_button_takes_the_end_of_the_bar():
+    t = bar(FULL, 'overlay', 'bottom', 62)
+    assert slot_of('bottom', t)[4] == 'end' and slot_of('top', bar(FULL, 'reserve', 'top', 62))[4] == 'end'
+
+
+def test_bar_in_a_sub_area():
+    area = layout.sanitize_area({'left': 20, 'top': 10, 'width': 60, 'height': 80})
+    t = bar(area, 'reserve', 'bottom', 62)                      # x 384..1536, area bottom at y 972
+    assert t == (384, 910, 1152, 62)
+    assert slot_of('bottom-left', t)[4] == ''                   # the floating square (x 12..68) is outside the bar
+    assert slot_of('bottom-right', t)[4] == ''                  # y 1012..1068 is below the area
+    x, y, w, h, side = slot_of('bottom', t, 1920, 1000)         # on a 1000 px layer the centred square reaches the bar's row
+    assert (x, y, w, h, side) == (384 + 1152 - 56, 910, 56, 62, 'end')
+    t = bar(layout.sanitize_area({'left': 0, 'top': 0, 'width': 60, 'height': 100}), 'overlay', 'top', 62)
+    assert slot_of('top-right', t)[4] == ''                     # right square at x 1852: beyond the 1152 px bar
+    assert slot_of('top', t) == (1152 - 56, 0, 56, 62, 'end')       # centred square x 932..988 is inside the bar
+
+
+def test_bar_narrower_than_the_button_gives_it_the_bar_width():
+    assert slot_of('top-left', (0, 0, 40, 62)) == (0, 0, 40, 62, 'start')
+
+
+def test_touching_edges_do_not_overlap():
+    assert slot_of('bottom-left', (68, 1000, 100, 80))[4] == ''      # bar starts where the square ends
+    assert slot_of('bottom-left', (67, 1000, 100, 80))[4] == 'start'
+
+
+def test_button_slot_js_equals_python():
+    QtQml = pytest.importorskip('PySide6.QtQml')
+    from PySide6.QtCore import QCoreApplication
+    QCoreApplication.instance() or QCoreApplication([])
+    kb = pytest.importorskip('unitotem_viewer.native.keyboard')
+    engine = QtQml.QJSEngine()
+    engine.evaluate((QML_DIR / 'Geometry.js').read_text().replace('.pragma library', ''))
+    fn = engine.globalObject().property('buttonSlot')
+    rng = random.Random(9)
+    for _ in range(600):
+        area = layout.sanitize_area({'left': rng.uniform(0, 40), 'top': rng.uniform(0, 40), 'width': rng.uniform(20, 100), 'height': rng.uniform(20, 100)})
+        mode, bar_pos = rng.choice(['off', 'overlay', 'reserve']), rng.choice(['top', 'bottom'])
+        width, height = rng.choice([(1920, 1080), (1080, 1920), (1280, 800), (1366, 768), (801, 479)])
+        t = layout.ticker_pixels(area, mode, bar_pos, rng.choice([0, 17.25, 62, 120]), width, height)
+        position = rng.choice(POSITIONS + ['x', ''])
+        js = fn.call([engine.toScriptValue(v) for v in (position, list(t), width, height)]).toVariant()
+        want = kb.button_slot(position, t, width, height)
+        assert tuple(js[:4]) == pytest.approx(want[:4]) and js[4] == want[4], (position, t, width, height)

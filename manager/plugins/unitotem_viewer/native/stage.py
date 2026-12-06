@@ -15,7 +15,7 @@ from urllib.parse import unquote
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import audio, imagecolor, keyboard, pdf, textitem, ticker, webengine    # noqa: F401  (importing registers the UniTotem.Native QML types)
+from . import audio, imagecolor, keyboard, pdf, retry, textitem, ticker, webengine    # noqa: F401  (importing registers the UniTotem.Native QML types)
 from .layout import Shield, css_to_qt_color, sanitize_area
 from .panes import PaneBook, PaneModel, detect_container, normalize_show
 
