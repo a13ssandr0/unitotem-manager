@@ -1,9 +1,13 @@
 <template>
   <div class="d-flex flex-column ga-2 align-center">
-    <v-chip size="small" :color="saved.enabled ? 'primary' : undefined" variant="tonal">
-      {{ saved.enabled ? `On, ${saved.rows} ${saved.rows === 1 ? 'row' : 'rows'}, ${saved.mode}` : 'Off' }}
-    </v-chip>
-    <v-btn size="small" variant="outlined" prepend-icon="mdi-rss" @click="open = true">Configure</v-btn>
+    <div class="d-flex flex-wrap align-center justify-center ga-3">
+      <!-- applies at once: the server answers with the bar's settings and every page, and the screen, follow -->
+      <v-switch :model-value="saved.enabled" label="Enabled" color="primary" density="compact" hide-details
+                :disabled="!ready || toggling" :title="ready ? '' : 'Reading the settings'" data-test="ticker-enable"
+                @update:model-value="setEnabled"></v-switch>
+      <v-chip size="small" :color="saved.enabled ? 'primary' : undefined" variant="tonal" data-test="ticker-status">{{ summary }}</v-chip>
+    </div>
+    <v-btn size="small" variant="outlined" prepend-icon="mdi-rss" data-test="ticker-configure" @click="open = true">Configure</v-btn>
 
     <v-dialog v-model="open" max-width="980" scrollable>
       <v-card>
@@ -166,6 +170,14 @@ const merge = (s) => ({...DEFAULTS, ...s, select: {...DEFAULTS.select, ...s?.sel
 const open = ref(false)
 const saved = ref(clone(DEFAULTS))
 const draft = ref(clone(DEFAULTS))
+const ready = ref(false)       // the server has told this window's settings
+const toggling = ref(false)    // an enable or disable is on its way
+const sources = api.Ticker.sources.use({pick: 'sources', initial: []})
+const summary = computed(() => {
+  if (!saved.value.enabled) return 'Off'
+  const rows = `${saved.value.rows} ${saved.value.rows === 1 ? 'row' : 'rows'}`
+  return `On, ${rows}, ${saved.value.mode}${sources.value.some(s => s.enabled) ? '' : ', no news source'}`
+})
 
 const presets = [
   {label: 'hh:mm - text', template: '[b]{time:HH:mm}[/b] - {title}'},
@@ -223,6 +235,8 @@ const mine = msg => msg.viewer_id === props.viewerId && msg.window_id === props.
 api.Ticker.settings.on(msg => {
   if (!mine(msg)) return
   saved.value = merge(msg.settings)
+  ready.value = true
+  toggling.value = false
   if (!open.value) draft.value = clone(saved.value)
 })
 const ask = () => api.Ticker.settings({viewer_id: props.viewerId, window_id: props.windowId})
@@ -233,6 +247,12 @@ watch(open, isOpen => {
   api.Ticker.preview()
   ask()
 })
+// The switch changes this one field of the saved settings; the switch itself follows the server's answer
+function setEnabled(enabled) {
+  toggling.value = true
+  api.Ticker.set_settings({viewer_id: props.viewerId, window_id: props.windowId, settings: {...clone(saved.value), enabled: Boolean(enabled)}})
+  setTimeout(() => { toggling.value = false }, 3000) // a refusal leaves the settings as they were: the switch is usable again
+}
 function save() {
   api.Ticker.set_settings({viewer_id: props.viewerId, window_id: props.windowId, settings: clone(draft.value)})
   open.value = false

@@ -3,7 +3,7 @@
     <v-row align="start">
       <!-- Playlist -->
       <v-col cols="12" md="8">
-        <v-card>
+        <v-card ref="playlistCard" class="playlist-card" :class="{'file-drag-over': fileDrag.over}" data-test="playlist-card">
           <v-card-title class="d-flex align-center">
             <v-tabs v-model="selectedPlaylist" color="primary" show-arrows>
               <v-tab v-for="playlist in playlists" :key="playlist.playlist_id" :value="playlist.playlist_id"
@@ -26,11 +26,13 @@
           </v-card-title>
           <v-divider></v-divider>
 
-          <v-list density="compact" lines="three" class="playlist-list">
+          <v-list density="compact" lines="three" class="playlist-list" data-test="playlist-list">
             <draggable v-model="playlistItems" item-key="uuid" handle=".mdi-drag-horizontal" @update="onDraggableUpdate">
               <template #item="{ element: item, index }">
                 <v-list-item @mouseenter="hoveredRow = item.uuid" @mouseleave="hoveredRow = null"
-                             :class="{ 'active-item': current_asset && item.uuid === current_asset.uuid }">
+                             :class="{ 'active-item': current_asset && item.uuid === current_asset.uuid,
+                                       'drop-before': fileDrag.over && fileDrag.index === index,
+                                       'drop-after': fileDrag.over && fileDrag.index === playlistItems.length && index === playlistItems.length - 1 }">
                   <!-- Row icon -->
                   <template v-slot:prepend>
                     <v-icon v-if="hoveredRow === item.uuid">mdi-drag-horizontal</v-icon>
@@ -112,6 +114,7 @@
                 </v-list-item>
               </template>
             </draggable>
+            <div v-if="fileDrag.over && !playlistItems.length" class="drop-empty" data-test="drop-empty">Add here</div>
           </v-list>
           <v-divider></v-divider>
           <v-card-subtitle class="my-1" v-if="current_asset">Current: {{current_asset.name || current_asset.url}}</v-card-subtitle>
@@ -120,7 +123,8 @@
 
       <!-- Files -->
       <v-col cols="12" md="4">
-        <v-card>
+        <v-card class="files-card" :class="{'drop-files': osDrop}" data-test="files-card">
+          <div v-if="osDrop" class="drop-files-note" data-test="drop-files-note"><v-icon size="large">mdi-upload</v-icon>Drop to upload</div>
           <v-card-title
             class="d-flex align-center transition-swing"
             :class="{ 'selected-title-bar': selectedFiles.length > 0 }"
@@ -159,11 +163,15 @@
             <v-list-item
               v-for="(file, filename) in mediaFiles"
               :key="filename"
-              class="py-0"
+              class="py-0 file-row"
+              :class="{'file-dragged': fileDrag.active && fileDrag.names.includes(filename)}"
+              :data-file="filename"
               @click="toggleSelection(filename)"
+              @pointerdown="onFilePointerDown($event, filename)"
               :active="selectedFiles.includes(filename)"
             >
               <template v-slot:prepend>
+                <v-icon class="file-handle" title="Drag to a playlist">mdi-drag-vertical</v-icon>
                 <v-checkbox-btn :model-value="selectedFiles.includes(filename)" hide-details></v-checkbox-btn>
               </template>
               <v-list-item-title>{{ file.filename }}</v-list-item-title>
@@ -182,6 +190,11 @@
         </v-card>
       </v-col>
     </v-row>
+
+    <div v-if="fileDrag.active" class="file-ghost" :style="{left: fileDrag.x + 'px', top: fileDrag.y + 'px'}" data-test="file-ghost">
+      <v-icon size="small">mdi-file-plus</v-icon>
+      {{ fileDrag.names.length === 1 ? fileDrag.names[0] : fileDrag.names.length + ' files' }}
+    </div>
 
     <AssetPreview v-model="previewOpen" :asset="previewAsset" />
 
@@ -460,10 +473,11 @@
 import {api, onOpen} from '@/api'
 import draggable from 'vuedraggable';
 import AssetPreview from '@/components/AssetPreview.vue';
-import {ref, computed, watch} from 'vue';
+import {ref, reactive, computed, watch, onMounted, onBeforeUnmount} from 'vue';
 import wasmUrl from 'mediainfo.js/MediaInfoModule.wasm?url';
 import {assess, looksLikeVideo} from '@/utils/mediaAssess';
 import {probeVideo} from '@/utils/mediaProbe';
+import {dragNames, droppedFiles, hasFiles, insertIndex} from '@/utils/fileDrop';
 
 const mediaFiles = ref({});
 const disk_used = ref('');
@@ -690,6 +704,11 @@ const handleFileUpload = async (event) => {
   const files = Array.from(event.target.files ?? []);
   // Clear the input so the same file can be selected again if needed
   event.target.value = '';
+  addFiles(files);
+};
+
+// The Upload button and a drop of files take this one path: header check of the videos, then the upload
+const addFiles = async (files) => {
   if (!files.length) return;
 
   const checks = await checkVideos(files);
@@ -712,6 +731,7 @@ const confirmVideoCheck = () => {
 };
 
 const toggleSelection = (filename) => {
+  if (Date.now() < noClickUntil) return;   // the click that ends a drag is not a selection
   const index = selectedFiles.value.indexOf(filename);
   if (index > -1) {
     selectedFiles.value.splice(index, 1);
@@ -889,6 +909,127 @@ const saveUrlItem = () => {
   showAddUrlDialog.value = false;
 };
 
+// ── files from the desktop: dropped anywhere on the page, uploaded like the Upload button does ──────────────
+const osDrop = ref(false);
+let osDepth = 0;
+const onOsDragEnter = (e) => {
+  if (!hasFiles(e.dataTransfer)) return;
+  e.preventDefault();
+  osDepth += 1;
+  osDrop.value = true;
+};
+const onOsDragOver = (e) => {
+  if (!hasFiles(e.dataTransfer)) return;
+  e.preventDefault();                      // without this the browser opens the file in the tab
+  e.dataTransfer.dropEffect = 'copy';
+};
+const onOsDragLeave = (e) => {
+  if (!hasFiles(e.dataTransfer)) return;
+  osDepth = Math.max(0, osDepth - 1);
+  if (!osDepth) osDrop.value = false;
+};
+const onOsDrop = (e) => {
+  if (!hasFiles(e.dataTransfer)) return;
+  e.preventDefault();
+  osDepth = 0;
+  osDrop.value = false;
+  addFiles(droppedFiles(e.dataTransfer));
+};
+
+// ── a file of the Files list dragged into the playlist: added at the drop position ─────────────────────────
+// Pointer events, not HTML5 drag: the same code serves mouse, pen and touch (the handle has touch-action none).
+const fileDrag = reactive({active: false, over: false, index: 0, names: [], x: 0, y: 0, pointerY: 0});
+const playlistCard = ref(null);
+let noClickUntil = 0;
+let pending = null;      // pointer pressed on a file row, not yet moved far enough to be a drag
+let scrollTimer = null;
+const DRAG_START_PX = 6;
+
+const rowMiddles = () => {
+  const rows = document.querySelectorAll('.playlist-list .v-list-item');
+  return Array.from(rows, r => { const b = r.getBoundingClientRect(); return b.top + b.height / 2; });
+};
+
+const onFilePointerDown = (e, filename) => {
+  if (pending || fileDrag.active) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (e.target.closest('.v-btn')) return;
+  // a finger on the row scrolls the list: only the handle starts a drag by touch
+  if (e.pointerType === 'touch' && !e.target.closest('.file-handle')) return;
+  pending = {id: e.pointerId, x: e.clientX, y: e.clientY, filename};
+  window.addEventListener('pointermove', onFilePointerMove);
+  window.addEventListener('pointerup', onFilePointerUp);
+  window.addEventListener('pointercancel', endFileDrag);
+  window.addEventListener('keydown', onFileDragKey);
+};
+
+const onFilePointerMove = (e) => {
+  if (!pending || e.pointerId !== pending.id) return;
+  if (!fileDrag.active) {
+    if (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < DRAG_START_PX) return;
+    fileDrag.names = dragNames(pending.filename, selectedFiles.value, Object.keys(mediaFiles.value));
+    fileDrag.active = true;
+    scrollTimer = setInterval(autoScroll, 30);
+    window.getSelection()?.removeAllRanges();
+  }
+  e.preventDefault();
+  fileDrag.x = e.clientX + 12;
+  fileDrag.y = e.clientY + 12;
+  fileDrag.pointerY = e.clientY;
+  const box = playlistCard.value?.$el.getBoundingClientRect();
+  fileDrag.over = Boolean(box) && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+  if (fileDrag.over) fileDrag.index = insertIndex(rowMiddles(), e.clientY);
+};
+
+// near the top or bottom edge of the window the page scrolls, so a long playlist can be reached
+const autoScroll = () => {
+  const y = fileDrag.pointerY ?? 0;
+  const edge = 60;
+  if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 4));
+  else if (y > window.innerHeight - edge) window.scrollBy(0, Math.ceil((y - (window.innerHeight - edge)) / 4));
+};
+
+const onFilePointerUp = (e) => {
+  if (!pending || e.pointerId !== pending.id) return;
+  if (fileDrag.active) {
+    if (fileDrag.over && selectedPlaylist.value) {
+      const names = [...fileDrag.names];
+      api.Scheduler.add_file_assets({items: names, playlist_id: selectedPlaylist.value, position: fileDrag.index});
+      selectedFiles.value = selectedFiles.value.filter(n => !names.includes(n));
+    }
+    noClickUntil = Date.now() + 300;
+  }
+  endFileDrag();
+};
+
+const onFileDragKey = (e) => { if (e.key === 'Escape') { noClickUntil = Date.now() + 300; endFileDrag(); } };
+
+function endFileDrag() {
+  pending = null;
+  fileDrag.active = false;
+  fileDrag.over = false;
+  clearInterval(scrollTimer);
+  scrollTimer = null;
+  window.removeEventListener('pointermove', onFilePointerMove);
+  window.removeEventListener('pointerup', onFilePointerUp);
+  window.removeEventListener('pointercancel', endFileDrag);
+  window.removeEventListener('keydown', onFileDragKey);
+}
+
+onMounted(() => {
+  document.addEventListener('dragenter', onOsDragEnter);
+  document.addEventListener('dragover', onOsDragOver);
+  document.addEventListener('dragleave', onOsDragLeave);
+  document.addEventListener('drop', onOsDrop);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('dragenter', onOsDragEnter);
+  document.removeEventListener('dragover', onOsDragOver);
+  document.removeEventListener('dragleave', onOsDragLeave);
+  document.removeEventListener('drop', onOsDrop);
+  endFileDrag();
+});
+
 const onDraggableUpdate = (event) => {
   api.Scheduler.reorder_assets({from_i: event.oldIndex, to_i: event.newIndex, playlist_id: selectedPlaylist.value});
 }
@@ -902,6 +1043,63 @@ const onDraggableUpdate = (event) => {
 .playlist-list :deep(.v-list-item__prepend),
 .playlist-list :deep(.v-list-item__append) {
   align-self: center;
+}
+
+.files-card, .playlist-card { position: relative; }
+
+.files-card.drop-files {
+  outline: 2px dashed rgb(41, 98, 255);
+  outline-offset: -2px;
+}
+
+.drop-files-note {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgba(var(--v-theme-surface), 0.88);
+  color: rgb(41, 98, 255);
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.playlist-card.file-drag-over {
+  outline: 2px dashed rgb(41, 98, 255);
+  outline-offset: -2px;
+}
+
+.playlist-list :deep(.v-list-item.drop-before) { box-shadow: inset 0 3px 0 rgb(41, 98, 255); }
+.playlist-list :deep(.v-list-item.drop-after) { box-shadow: inset 0 -3px 0 rgb(41, 98, 255); }
+
+.drop-empty {
+  padding: 16px;
+  text-align: center;
+  color: rgb(41, 98, 255);
+  font-weight: 500;
+}
+
+.file-row { cursor: grab; user-select: none; -webkit-user-select: none; }
+.file-row.file-dragged { opacity: 0.5; }
+.file-handle { position: relative; z-index: 1; touch-action: none; cursor: grab; margin-inline: 4px 0; padding: 12px 6px; box-sizing: content-box; opacity: 0.7; }
+
+.file-ghost {
+  position: fixed;
+  z-index: 3000;
+  pointer-events: none;
+  max-width: 260px;
+  padding: 4px 10px;
+  border-radius: 16px;
+  background: rgb(41, 98, 255);
+  color: white;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 .selected-title-bar {

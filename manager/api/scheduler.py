@@ -214,21 +214,28 @@ class Scheduler(WSAPIBase):
         am.save()
 
     @UserPerms.requires.scheduler
-    def add_file_assets(self, items: list, playlist_id: Optional[str] = None):
+    def add_file_assets(self, items: list, playlist_id: Optional[str] = None, position: Optional[int] = None):
+        """Adds uploaded files as assets, at the end or, with `position`, from that index on (clamped to the list)."""
         am = playlists_manager.get(playlist_id)
         invalid = []
+        at = position
         for element in items:
             if isinstance(element, str):
                 element = {'url': element}
             if element['url'] in upload_manager.filenames:  # type: ignore
-                am.append({
+                asset = {
                     'url'       : 'file:' + element['url'],
                     'name'      : element['url'],
                     'duration'  : element.get('duration', upload_manager.files_info[element['url']].duration_s),
                     'enabled'   : element.get('enabled', False),
                     'media_type': element.get('media_type', upload_manager.files_info[element['url']].mime),
                     'pages'     : upload_manager.files_info[element['url']].pages or 1,
-                })
+                }
+                if at is None:
+                    am.append(asset)
+                else:
+                    am.insert(at, asset)
+                    at += 1
             else:
                 invalid.append(element)
         # Same reason as add_url(): a newly added enabled asset must be able to

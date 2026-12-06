@@ -307,7 +307,10 @@ class AssetsManager(BaseModel, validate_assignment=True):
         self.save()
 
     def insert(self, __index, __object):
+        __index = min(max(__index, 0), len(self.assets))
         self.assets.insert(__index, self._asset(__object))
+        if 0 <= self._current and __index <= self._current:
+            self._current += 1      # the asset on show stays the same one
         self.on_assets_update()
         self.save()
 

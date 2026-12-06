@@ -169,3 +169,33 @@ def test_a_playlist_loaded_after_the_binder_is_bound_before_it_is_changed(manage
     am.append({'url': 'https://example.com/a', 'duration': 5})
     asyncio.get_event_loop().run_until_complete(asyncio.sleep(0))
     assert (pid, 'assets') in seen
+
+
+# ── insert: the asset on show stays the same one ────────────────────────────
+
+def _urls(a):
+    return [x.url for x in a.assets]
+
+
+def test_insert_clamps_the_index_and_keeps_the_current_asset(manager):
+    a = manager.default
+    for n in range(3):
+        a.append({'url': f'https://example.com/{n}', 'duration': 5, 'enabled': True})
+    a.next_a()
+    a.goto_a(1)
+    shown = a.current.uuid
+    a.insert(0, {'url': 'https://example.com/new0', 'duration': 5, 'enabled': True})
+    assert a.current.uuid == shown and _urls(a)[0].endswith('new0')
+    a.insert(99, {'url': 'https://example.com/end', 'duration': 5, 'enabled': True})
+    a.insert(-5, {'url': 'https://example.com/new1', 'duration': 5, 'enabled': True})
+    assert a.current.uuid == shown
+    assert _urls(a)[0].endswith('new1') and _urls(a)[-1].endswith('end')
+
+
+def test_insert_after_the_current_asset_leaves_the_index(manager):
+    a = manager.default
+    for n in range(3):
+        a.append({'url': f'https://example.com/{n}', 'duration': 5, 'enabled': True})
+    a.goto_a(0)
+    a.insert(2, {'url': 'https://example.com/x', 'duration': 5, 'enabled': True})
+    assert a._current == 0 and _urls(a)[2].endswith('/x')

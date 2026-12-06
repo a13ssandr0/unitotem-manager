@@ -30,8 +30,8 @@ export interface Api {
     suspend_support: ApiCall<Record<string, never>>
   }
   Scheduler: {
-    /** [requires: scheduler] */
-    add_file_assets: ApiCall<{ items: (any)[]; playlist_id?: null | string }>
+    /** Adds uploaded files as assets, at the end or, with `position`, from that index on (clamped to the list). [requires: scheduler] */
+    add_file_assets: ApiCall<{ items: (any)[]; playlist_id?: null | string; position?: null | number }>
     /** [requires: scheduler] */
     add_url_assets: ApiCall<{ items: (any)[]; playlist_id?: null | string }>
     /** [requires: scheduler] */
