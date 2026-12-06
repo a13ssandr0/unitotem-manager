@@ -12,7 +12,9 @@ mkdir -p "$WORK"
 COMMON=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$PREFIX -DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DBUILD_WITH_PCH=OFF)
 CROSS=()
 if [ "$ARCH" = arm64 ]; then
-  CROSS=(-DCMAKE_TOOLCHAIN_FILE=/toolchain-arm64.cmake -DQT_HOST_PATH=${QT_HOST_PATH:-/qt-host} -DQT_FEATURE_cross_compile=ON)
+  # GN and the other build-time tools run outside CMake: they need the target .pc search path in the environment too
+  export PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/lib/pkgconfig:/usr/share/pkgconfig PKG_CONFIG_PATH=
+  CROSS=(-DCMAKE_TOOLCHAIN_FILE=/toolchain-arm64.cmake -DQT_HOST_PATH=${QT_HOST_PATH:-/qt-host} -DQT_FEATURE_cross_compile=ON -DPKG_CONFIG_EXECUTABLE=/usr/bin/pkg-config -DQT_BUILD_INTERNALS_SKIP_PKG_CONFIG_ADJUSTMENT=ON)
 fi
 log() { echo "$(date +%F\ %T) [$ARCH] $*"; }
 run() { # stage, source dir name, extra cmake args...
