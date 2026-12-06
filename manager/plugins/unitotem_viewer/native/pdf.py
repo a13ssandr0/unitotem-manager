@@ -13,7 +13,6 @@ compile). Encoder: Pillow (`python3-pil`, already a dependency of the manager).
 """
 import hashlib
 import io
-import logging
 import math
 import os
 import re
@@ -23,10 +22,10 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from loguru import logger
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtQml import QmlElement
 
-log = logging.getLogger(__name__)
 QML_IMPORT_NAME = 'UniTotem.Native'
 QML_IMPORT_MAJOR_VERSION = 1
 
@@ -529,7 +528,7 @@ class PdfEngine:
             self._emit('failed', error.code)
             return
         except Exception:
-            log.exception('PDF page render failed')
+            logger.exception('PDF page render failed')
             self._emit('failed', 'render')
             return
         if not self._current(gen):

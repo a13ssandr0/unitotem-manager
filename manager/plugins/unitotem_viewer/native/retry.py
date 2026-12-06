@@ -8,17 +8,16 @@ blank (PROBE_JS is the measurement); BlankWatch exposes it to WebView.qml. Netwo
 event abstraction; QtNetworkSource is QNetworkInformation's `networkmanager` backend (Debian's network stack, events over D-Bus,
 shipped in the Qt packages). LoadRetry exposes the logic to WebView.qml: failed(domain, code), succeeded(), reset(), the signal retry().
 """
-import logging
 import random
 import re
 import time
 from email.utils import parsedate_to_datetime
 from typing import Callable, Optional
 
+from loguru import logger
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtQml import QmlElement
 
-log = logging.getLogger(__name__)
 QML_IMPORT_NAME = 'UniTotem.Native'
 QML_IMPORT_MAJOR_VERSION = 1
 
@@ -237,17 +236,17 @@ class QtNetworkSource(NetworkSource, QObject):
         except ImportError:
             pass
         if self._info is None:
-            log.warning('no network reachability backend: page retries follow the backoff only')
+            logger.warning('no network reachability backend: page retries follow the backoff only')
             return
         self._last = self._info.reachability()
         self._info.reachabilityChanged.connect(self._changed)
-        log.info('network reachability backend %s', self._info.backendName())
+        logger.info('network reachability backend {}', self._info.backendName())
 
     def _changed(self, value) -> None:
         was, self._last = self._last, value
         reachable = (self._enum.Local, self._enum.Site, self._enum.Online)
         if value in reachable and was not in reachable:
-            log.info('network reachable (%s)', value.name)
+            logger.info('network reachable ({})', value.name)
             self.up.emit()
 
     def subscribe(self, callback) -> None:
@@ -377,12 +376,12 @@ class LoadRetry(QObject):
             fn()
 
     def _emit_retry(self):
-        log.info('retrying page load %s (attempt %d)', self._url, self._logic.attempts + 1)
+        logger.info('retrying page load {} (attempt {})', self._url, self._logic.attempts + 1)
         self.retry.emit()
 
     def _on_network_up(self):
         if self._logic.pending:
-            log.info('network back, retrying page load %s now', self._url)
+            logger.info('network back, retrying page load {} now', self._url)
         self._logic.network_up()
 
     def _ensure_source(self):
@@ -415,7 +414,7 @@ class LoadRetry(QObject):
         self._ensure_source()
         self._url = url
         delay = self._logic.failed(after, slow)
-        log.info('page load failed %s (%s), retry in %.1f s', url, what, delay)
+        logger.info('page load failed {} ({}), retry in {:.1f} s', url, what, delay)
         self.retryScheduled.emit(self._logic.attempts, int(delay * 1000))
         return True
 

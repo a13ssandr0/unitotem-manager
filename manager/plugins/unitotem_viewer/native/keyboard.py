@@ -6,7 +6,6 @@ KeyboardModel exposes it to QML: rows, page, numeric, layoutId, the slots tap, t
 signals text(str) and key(str) for the actions. The drawing is in the QML files of this folder.
 """
 import json
-import logging
 import os
 import re
 import time
@@ -14,10 +13,10 @@ import unicodedata
 from pathlib import Path
 from typing import Callable, Optional
 
+from loguru import logger
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtQml import QmlElement
 
-log = logging.getLogger(__name__)
 QML_IMPORT_NAME = 'UniTotem.Native'
 QML_IMPORT_MAJOR_VERSION = 1
 
@@ -207,7 +206,7 @@ class KeyboardLogic:
             with open(self.dir.joinpath(*parts), encoding='utf-8') as f:
                 return json.load(f)
         except (OSError, ValueError):
-            log.warning('keyboard: cannot read %s', os.path.join(*parts))
+            logger.warning('keyboard: cannot read {}', os.path.join(*parts))
             return None
 
     def _languages(self) -> dict:
