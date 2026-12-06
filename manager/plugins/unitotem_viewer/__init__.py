@@ -1,4 +1,6 @@
-"""The local fullscreen windows: one frameless Qt window per screen, each hosting a CEF browser."""
+"""The local fullscreen windows: one frameless window per screen, each drawn by CEF (default) or by the native Qt viewer."""
+import json
+import os
 import time
 
 from loguru import logger
@@ -12,20 +14,40 @@ _app = None
 _quit_requested = False
 
 
+def selected_backend() -> str:
+    """`cef` (default) or `native`: the environment variable UNITOTEM_VIEWER_BACKEND, else the node setting `viewer_backend` of
+    viewer_settings.json. Anything else is `cef`."""
+    value = os.environ.get('UNITOTEM_VIEWER_BACKEND')
+    if value is None:
+        try:
+            from utils.models.viewer import viewer_settings
+            with open(viewer_settings._filepath()) as file:
+                value = json.load(file).get('viewer_backend')
+        except (OSError, ValueError, AttributeError, ImportError):
+            value = None
+    return 'native' if value == 'native' else 'cef'
+
+
 def run_gui(on_quit) -> bool:
     """Runs the windows on the main thread until the program ends. False when they cannot run at all (the Qt or CEF
     libraries are missing), in which case the server just carries on without a local display."""
     global _app
+    native = selected_backend() == 'native'
     try:
-        from .app import WebviewApp, cef
+        if native:
+            from .native.app import NativeViewerApp as WebviewApp
+            cef = True
+        else:
+            from .app import WebviewApp, cef
     except ImportError as exc:
         logger.warning('Viewer unavailable ({}), running without a local display', exc)
         ready.ready('no viewer')
         return False
     # app.py imports cefpython3 without failing and WebviewApp() raises ImportError later, outside this function's
     # import guard: check here so that a missing CEF takes the same fallback
-    if cef is None:
-        logger.warning('Viewer unavailable (cefpython3 is not installed), running without a local display')
+    if cef is None or (native and not WebviewApp.available()):
+        logger.warning('Viewer unavailable ({} is not installed), running without a local display',
+                       'the native scene' if native else 'cefpython3')
         ready.ready('no viewer')
         return False
 
