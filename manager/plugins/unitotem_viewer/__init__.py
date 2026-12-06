@@ -1,6 +1,7 @@
-"""The local fullscreen windows: one frameless window per screen, each drawn by CEF (default) or by the native Qt viewer."""
+"""The local fullscreen windows: one frameless window per screen, each drawn by the native Qt viewer (default) or by CEF."""
 import json
 import os
+import sys
 import time
 
 from loguru import logger
@@ -12,6 +13,18 @@ from utils.plugins import Plugin
 
 _app = None
 _quit_requested = False
+
+OWN_QT_PYTHON = '/usr/lib/unitotem-qt/python'     # PySide6 of the own Qt build (unitotem-qt6); its libraries are found by RUNPATH
+
+
+def use_own_qt(path: str = OWN_QT_PYTHON) -> bool:
+    """Puts the own PySide6 ahead of Debian's on sys.path (Debian's has no QtWebEngineQuick) before anything imports it.
+    Only for the native viewer and only when the package is installed; the CEF viewer keeps Debian's PySide6."""
+    if selected_backend() != 'native' or not os.path.isdir(path):
+        return False
+    if not sys.path or sys.path[0] != path:
+        sys.path.insert(0, path)
+    return True
 
 
 def selected_backend() -> str:
@@ -26,6 +39,9 @@ def selected_backend() -> str:
         except (OSError, ValueError, AttributeError, ImportError):
             value = None
     return 'cef' if value == 'cef' else 'native'
+
+
+use_own_qt()
 
 
 def run_gui(on_quit) -> bool:

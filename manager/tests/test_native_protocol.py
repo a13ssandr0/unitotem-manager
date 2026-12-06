@@ -273,3 +273,21 @@ def test_native_package_needs_no_qt():
 def test_show_without_chosen_colour_keeps_it_automatic():
     _, p = protocol.normalize_show({'src': 'a', 'container': 2, 'bg_color': None})
     assert p['bg'] == ''
+
+
+def test_own_qt_path_for_the_native_backend_only(monkeypatch, tmp_path):
+    import sys
+    import unitotem_viewer
+    own = tmp_path / 'python'
+    own.mkdir()
+    monkeypatch.setattr(sys, 'path', ['x'])
+    monkeypatch.setenv('UNITOTEM_VIEWER_BACKEND', 'native')
+    assert unitotem_viewer.use_own_qt(str(own)) is True
+    assert sys.path[0] == str(own)
+    assert unitotem_viewer.use_own_qt(str(own)) is True
+    assert sys.path.count(str(own)) == 1
+    assert unitotem_viewer.use_own_qt(str(tmp_path / 'absent')) is False
+    monkeypatch.setattr(sys, 'path', ['x'])
+    monkeypatch.setenv('UNITOTEM_VIEWER_BACKEND', 'cef')
+    assert unitotem_viewer.use_own_qt(str(own)) is False
+    assert sys.path == ['x']
