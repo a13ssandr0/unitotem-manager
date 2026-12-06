@@ -3,8 +3,9 @@ Qt platform setup of the native viewer, done before the application object exist
 
   - the Wayland platform plugin (`QT_QPA_PLATFORM`, unless the caller chose another, as the tests do with `offscreen`);
   - `Qt.AA_ShareOpenGLContexts`, which QtWebEngine requires, and `QtWebEngineQuick.initialize()` before the application;
-  - an OpenGL ES 2.0 surface format on a VC4 GPU (Pi 3 and older): its driver has no one- or two-channel textures, so planar
-    YUV video is black in a desktop GL context and correct in an ES context (docs/manager/native-viewer.md).
+  - an OpenGL ES surface format on a Raspberry Pi 4 or older: VC4 (Pi 3 and older) has no one- or two-channel textures, so planar
+    YUV video is black in a desktop GL context; on every such board the V4L2 decoder's DRM_PRIME frames are shown as external
+    textures, which exist in ES contexts only (docs/manager/native-viewer.md).
 `UNITOTEM_GLES=1` or `0` forces the ES context on or off.
 """
 import os
@@ -12,36 +13,40 @@ from typing import Optional
 
 from loguru import logger
 
-# device-tree compatible strings of the SoCs whose GPU is the VC4 (Pi 1 to Pi 3); the Pi 4 and Pi 5 have V3D and no such limit
+# device-tree compatible strings of the SoCs whose GPU is the VC4 (Pi 1 to Pi 3)
 _VC4_SOCS = (b'brcm,bcm2835', b'brcm,bcm2836', b'brcm,bcm2837', b'brcm,bcm2710')
 
 
-def is_vc4(compatible_path: str = '/proc/device-tree/compatible') -> bool:
-    """Whether this board has the VC4 GPU, from the device tree (no GL context is needed to ask)."""
+# Pi 4 (V3D): H.264 through the V4L2 decoder; no single-channel texture limit, but the zero-copy path needs an ES context
+_V4L2_ES_SOCS = _VC4_SOCS + (b'brcm,bcm2711',)
+
+
+def is_es_board(compatible_path: str = '/proc/device-tree/compatible') -> bool:
+    """Whether this board decodes H.264 with a V4L2 decoder and shows it zero-copy: Pi 4 and older (the Pi 5 has no H.264 decoder)."""
     try:
         with open(compatible_path, 'rb') as file:
             listed = file.read().split(b'\0')
-        return any(soc in listed for soc in _VC4_SOCS)
+        return any(soc in listed for soc in _V4L2_ES_SOCS)
     except OSError:
         return False
 
 
-def wants_gles(environ: Optional[dict] = None, vc4: Optional[bool] = None) -> bool:
-    """Whether to ask for an OpenGL ES 2.0 context: forced by UNITOTEM_GLES, otherwise on a VC4 GPU."""
+def wants_gles(environ: Optional[dict] = None, es_board: Optional[bool] = None) -> bool:
+    """Whether to ask for an OpenGL ES context: forced by UNITOTEM_GLES, otherwise on a Pi 4 or older."""
     environ = os.environ if environ is None else environ
     forced = environ.get('UNITOTEM_GLES', '')
     if forced in ('0', '1'):
         return forced == '1'
-    return is_vc4() if vc4 is None else vc4
+    return is_es_board() if es_board is None else es_board
 
 
-def limit_zero_copy(environ: Optional[dict] = None, vc4: Optional[bool] = None) -> bool:
-    """The DRM_PRIME zero-copy video path of the Qt Multimedia patches is built for the VC4 (Pi 3); on a V3D GPU (Pi 4) it
-    shows a solid red picture, so it is switched off there unless the environment already decides. True when it is off."""
+def limit_zero_copy(environ: Optional[dict] = None, es_board: Optional[bool] = None) -> bool:
+    """The DRM_PRIME zero-copy video path of the Qt Multimedia patches needs the ES context of `wants_gles`; elsewhere it is
+    switched off unless the environment already decides. True when it is off."""
     environ = os.environ if environ is None else environ
     if 'QT_FFMPEG_DISABLE_DRM_ZEROCOPY' in environ:
         return environ['QT_FFMPEG_DISABLE_DRM_ZEROCOPY'] not in ('', '0')
-    if is_vc4() if vc4 is None else vc4:
+    if wants_gles(environ, es_board):
         return False
     environ['QT_FFMPEG_DISABLE_DRM_ZEROCOPY'] = '1'
     return True

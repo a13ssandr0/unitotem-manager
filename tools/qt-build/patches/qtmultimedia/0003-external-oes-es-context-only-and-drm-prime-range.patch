@@ -1,0 +1,58 @@
+Subject: [PATCH 3/3] External OES frames only in an OpenGL ES context, range of V4L2 DRM PRIME frames
+
+QRhi::OpenGLES2 also names a desktop GL context. The desktop variant of the external sampler shader
+writes a constant red and Mesa's desktop GLSL has no samplerExternalOES (GL_OES_EGL_image_external is
+ES only), so DRM PRIME frames in a desktop GL context (Pi 4, Mesa V3D) were a solid red picture. The
+frame is shown as an external texture only when the RHI's context is an OpenGL ES context; otherwise
+the copying path runs.
+The V4L2 stateful decoder reports limited range for every stream, so full-range streams came out
+with too much contrast: DRM PRIME frames take the range (and an unspecified matrix) from the codec
+context, which carries the stream's own tags.
+
+diff --git a/src/plugins/multimedia/ffmpeg/playbackengine/qffmpegstreamdecoder.cpp b/src/plugins/multimedia/ffmpeg/playbackengine/qffmpegstreamdecoder.cpp
+index f79565f..1be6229 100644
+--- a/src/plugins/multimedia/ffmpeg/playbackengine/qffmpegstreamdecoder.cpp
++++ b/src/plugins/multimedia/ffmpeg/playbackengine/qffmpegstreamdecoder.cpp
+@@ -195,6 +195,15 @@ void StreamDecoder::receiveAVFrames(bool flushPacket)
+         }
+ 
+ 
++        // V4L2 stateful decoders report limited range for every stream: the stream's own tags win
++        if (m_trackType == TrackType::VideoStream && avFrame->format == AV_PIX_FMT_DRM_PRIME) {
++            const AVCodecContext *codec = m_codecContext.context();
++            if (codec->color_range != AVCOL_RANGE_UNSPECIFIED)
++                avFrame->color_range = codec->color_range;
++            if (avFrame->colorspace == AVCOL_SPC_UNSPECIFIED)
++                avFrame->colorspace = codec->colorspace;
++        }
++
+         // Avoid starvation on FFmpeg decoders with fixed size frame pool
+         if (m_trackType == TrackType::VideoStream)
+             avFrame = copyFromHwPool(std::move(avFrame));
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpegvideosink.cpp b/src/plugins/multimedia/ffmpeg/qffmpegvideosink.cpp
+index 6f333fe..7004e48 100644
+--- a/src/plugins/multimedia/ffmpeg/qffmpegvideosink.cpp
++++ b/src/plugins/multimedia/ffmpeg/qffmpegvideosink.cpp
+@@ -4,6 +4,8 @@
+ #include <qffmpegvideobuffer_p.h>
+ #include <private/qvideoframe_p.h>
+ #include <rhi/qrhi.h>
++#include <rhi/qrhi_platform.h>
++#include <QtGui/qopenglcontext.h>
+ 
+ QT_BEGIN_NAMESPACE
+ 
+@@ -27,7 +29,12 @@ void QFFmpegVideoSink::setRhi(QRhi *rhi)
+ bool QFFmpegVideoSink::hasOpenGLESRhi() const
+ {
+     QMutexLocker guard{ &m_rhiMutex };
+-    return m_rhi && m_rhi->backend() == QRhi::OpenGLES2;
++    if (!m_rhi || m_rhi->backend() != QRhi::OpenGLES2)
++        return false;
++    // an external texture can be sampled in an OpenGL ES context only: a desktop GL context (also
++    // QRhi::OpenGLES2) has no samplerExternalOES in its GLSL
++    const auto *handles = static_cast<const QRhiGles2NativeHandles *>(m_rhi->nativeHandles());
++    return handles && handles->context && handles->context->isOpenGLES();
+ }
+ 
+ void QFFmpegVideoSink::onVideoFrameChanged(const QVideoFrame &frame)

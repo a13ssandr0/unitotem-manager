@@ -216,28 +216,30 @@ def test_a_failed_boot_record_does_not_undo_the_turn(monkeypatch):
 
 # ── platform setup ──
 
-def test_vc4_is_read_from_the_device_tree(tmp_path):
+def test_es_board_is_read_from_the_device_tree(tmp_path):
     path = tmp_path / 'compatible'
     path.write_bytes(b'raspberrypi,3-model-b\0brcm,bcm2837\0')
-    assert platform.is_vc4(str(path))
+    assert platform.is_es_board(str(path))
     path.write_bytes(b'raspberrypi,4-model-b\0brcm,bcm2711\0')
-    assert not platform.is_vc4(str(path))
+    assert platform.is_es_board(str(path))
     path.write_bytes(b'raspberrypi,5-model-b\0brcm,bcm2712\0')
-    assert not platform.is_vc4(str(path))
-    assert not platform.is_vc4(str(tmp_path / 'missing'))
+    assert not platform.is_es_board(str(path))
+    assert not platform.is_es_board(str(tmp_path / 'missing'))
 
 
 def test_es_context_choice():
-    assert platform.wants_gles({}, vc4=True) and not platform.wants_gles({}, vc4=False)
-    assert platform.wants_gles({'UNITOTEM_GLES': '1'}, vc4=False)
-    assert not platform.wants_gles({'UNITOTEM_GLES': '0'}, vc4=True)
-    assert platform.wants_gles({'UNITOTEM_GLES': 'maybe'}, vc4=True)
+    assert platform.wants_gles({}, es_board=True) and not platform.wants_gles({}, es_board=False)
+    assert platform.wants_gles({'UNITOTEM_GLES': '1'}, es_board=False)
+    assert not platform.wants_gles({'UNITOTEM_GLES': '0'}, es_board=True)
+    assert platform.wants_gles({'UNITOTEM_GLES': 'maybe'}, es_board=True)
 
 
-def test_zero_copy_video_is_limited_to_the_vc4():
+def test_zero_copy_video_follows_the_es_context():
     from unitotem_viewer.native import platform as plat
     env = {}
-    assert plat.limit_zero_copy(env, vc4=True) is False and env == {}
-    assert plat.limit_zero_copy(env, vc4=False) is True and env['QT_FFMPEG_DISABLE_DRM_ZEROCOPY'] == '1'
-    assert plat.limit_zero_copy({'QT_FFMPEG_DISABLE_DRM_ZEROCOPY': '0'}, vc4=False) is False   # the environment decides
-    assert plat.limit_zero_copy({'QT_FFMPEG_DISABLE_DRM_ZEROCOPY': '1'}, vc4=True) is True
+    assert plat.limit_zero_copy(env, es_board=True) is False and env == {}
+    assert plat.limit_zero_copy(env, es_board=False) is True and env['QT_FFMPEG_DISABLE_DRM_ZEROCOPY'] == '1'
+    assert plat.limit_zero_copy({'UNITOTEM_GLES': '1'}, es_board=False) is False   # an ES context is forced
+    assert plat.limit_zero_copy({'UNITOTEM_GLES': '0'}, es_board=True) is True     # a desktop context is forced
+    assert plat.limit_zero_copy({'QT_FFMPEG_DISABLE_DRM_ZEROCOPY': '0'}, es_board=False) is False   # the environment decides
+    assert plat.limit_zero_copy({'QT_FFMPEG_DISABLE_DRM_ZEROCOPY': '1'}, es_board=True) is True
