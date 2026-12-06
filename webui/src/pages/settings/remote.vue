@@ -1,7 +1,7 @@
 <template>
   <div class="d-flex flex-column align-center">
     <!-- this node -->
-    <v-card class="ma-4" max-width="1000" width="100%" :title="String($route.name)">
+    <v-card class="ma-4" max-width="1000" style="width: calc(100% - 32px)" :title="String($route.name)">
       <v-card-text>
         <div class="d-flex flex-wrap align-center ga-4">
           <v-btn-toggle
@@ -41,7 +41,7 @@
 
     <!-- server: the clients -->
     <template v-if="state.role === 'server'">
-      <v-card class="ma-4" max-width="1000" width="100%" title="Clients">
+      <v-card class="ma-4 mt-0" max-width="1000" style="width: calc(100% - 32px)" title="Clients">
         <v-card-text>
           <div v-if="!state.clients.length" class="text-grey">
             No client yet. Put a node in client mode and adopt it from the list below, or enter its address.
@@ -76,7 +76,7 @@
         </v-card-text>
       </v-card>
 
-      <v-card v-if="state.requests.length" class="ma-4" max-width="1000" width="100%" title="Pairing requests">
+      <v-card v-if="state.requests.length" class="ma-4 mt-0" max-width="1000" style="width: calc(100% - 32px)" title="Pairing requests">
         <v-card-text>
           <v-list>
             <v-list-item v-for="r in state.requests" :key="r.id" :title="r.name" :subtitle="r.ip">
@@ -91,7 +91,7 @@
         </v-card-text>
       </v-card>
 
-      <v-card class="ma-4" max-width="1000" width="100%" title="Add a client">
+      <v-card class="ma-4 mt-0" max-width="1000" style="width: calc(100% - 32px)" title="Add a client">
         <v-card-text>
           <div class="text-subtitle-2 mb-2">Found on the network</div>
           <div v-if="!state.discovery" class="text-grey">Discovery is not available on this node (python3-zeroconf missing).</div>
@@ -108,9 +108,9 @@
 
           <div class="text-subtitle-2 mt-4 mb-2">By address</div>
           <v-row dense>
-            <v-col cols="8"><v-text-field v-model="manualHost" label="Client IP" variant="outlined" density="comfortable" hide-details></v-text-field></v-col>
-            <v-col cols="2"><v-text-field v-model="manualPort" label="Port" placeholder="443" variant="outlined" density="comfortable" hide-details></v-text-field></v-col>
-            <v-col cols="2"><v-btn block height="48" color="primary" :disabled="!manualHost" @click="probe(manualHost, manualPort || 443)">Look</v-btn></v-col>
+            <v-col cols="12" sm="8"><v-text-field v-model="manualHost" label="Client IP" variant="outlined" density="comfortable" hide-details></v-text-field></v-col>
+            <v-col cols="6" sm="2"><v-text-field v-model="manualPort" label="Port" placeholder="443" variant="outlined" density="comfortable" hide-details></v-text-field></v-col>
+            <v-col cols="6" sm="2"><v-btn block height="48" color="primary" :disabled="!manualHost" @click="probe(manualHost, manualPort || 443)">Look</v-btn></v-col>
           </v-row>
         </v-card-text>
       </v-card>
@@ -118,7 +118,7 @@
 
     <!-- client -->
     <template v-else>
-      <v-card v-if="state.server" class="ma-4" max-width="1000" width="100%" title="Server">
+      <v-card v-if="state.server" class="ma-4 mt-0" max-width="1000" style="width: calc(100% - 32px)" title="Server">
         <v-card-text>
           <div class="d-flex align-center ga-2">
             <b>{{ state.server.name }}</b> {{ state.server.ip }}:{{ state.server.port }}
@@ -136,7 +136,7 @@
         </v-card-actions>
       </v-card>
 
-      <v-card v-else class="ma-4" max-width="1000" width="100%" title="Waiting for a server">
+      <v-card v-else class="ma-4 mt-0" max-width="1000" style="width: calc(100% - 32px)" title="Waiting for a server">
         <v-card-text>
           <template v-if="state.pairing">
             <v-alert type="info" variant="tonal">
@@ -151,7 +151,7 @@
           <v-row dense class="mt-2">
             <v-col cols="8"><v-text-field v-model="serverIp" label="Server IP" variant="outlined" density="comfortable" hide-details></v-text-field></v-col>
             <v-col cols="2"><v-text-field v-model="serverPort" label="Port" placeholder="443" variant="outlined" density="comfortable" hide-details></v-text-field></v-col>
-            <v-col cols="2"><v-btn block height="48" color="primary" :disabled="!serverIp" @click="requestPairing">Ask</v-btn></v-col>
+            <v-col cols="6" sm="2"><v-btn block height="48" color="primary" :disabled="!serverIp" @click="requestPairing">Ask</v-btn></v-col>
           </v-row>
         </v-card-text>
         <v-card-actions v-if="state.pairing">

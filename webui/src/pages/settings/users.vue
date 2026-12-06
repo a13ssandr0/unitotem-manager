@@ -47,7 +47,7 @@
     </div>
 
     <div class="d-flex justify-center" style="width: 100%">
-      <v-card class="ma-4" max-width="1000" width="100%" title="Certificates">
+      <v-card class="ma-4 mt-0" max-width="1000" width="100%" title="Certificates">
         <v-card-text>
           <v-switch :model-value="allowInsecureCerts" color="primary" density="compact" hide-details
                     label="Accept invalid certificates for scheduled assets"

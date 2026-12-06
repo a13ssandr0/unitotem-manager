@@ -32,14 +32,14 @@ BASE = {'enabled': True, 'position': 'bottom', 'mode': 'reserve', 'rows': 1, 'fo
 
 
 class Api:
-    def __init__(self, host):
-        self.host, self.ws, self.frames, self.waiters = host, None, [], []
+    def __init__(self, host, user='root', password='unitotem'):
+        self.host, self.user, self.password, self.ws, self.frames, self.waiters = host, user, password, None, [], []
 
     async def __aenter__(self):
         ctx = ssl.create_default_context()
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
         async with httpx.AsyncClient(verify=False, follow_redirects=False) as http:
-            r = await http.post(f'https://{self.host}/auth/token', data={'username': 'root', 'password': 'unitotem'})
+            r = await http.post(f'https://{self.host}/auth/token', data={'username': self.user, 'password': self.password})
             cookie = '; '.join(f'{k}={v}' for k, v in r.cookies.items())
         self.ws = await websockets.connect(f'wss://{self.host}/ws', ssl=ctx, additional_headers={'Cookie': cookie}, max_size=None)
         self.task = asyncio.create_task(self._pump())

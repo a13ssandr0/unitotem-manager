@@ -2,7 +2,7 @@
   <div class="d-flex flex-column align-center">
 
     <!-- Hostname -->
-    <v-card class="ma-4" max-width="1000" width="100%" title="Hostname">
+    <v-card class="ma-4" max-width="1000" style="width: calc(100% - 32px)" title="Hostname">
       <v-card-text>
         <v-row align="center">
           <v-col cols="6">
@@ -27,7 +27,7 @@
     </v-card>
 
     <!-- Network configuration tabs -->
-    <v-card class="ma-4 mt-0" max-width="1000" width="100%">
+    <v-card class="ma-4 mt-0" max-width="1000" style="width: calc(100% - 32px)">
       <v-card-title class="d-flex align-center">
         Network
         <v-spacer></v-spacer>
@@ -67,9 +67,9 @@
               <template v-slot:prepend>
                 <v-icon :icon="devTypeIcon(dev.type)" size="32" class="mr-2"></v-icon>
               </template>
-              <v-list-item-title class="d-flex align-center ga-2">
+              <v-list-item-title class="d-flex align-center flex-wrap ga-2">
                 {{ dev.interface }}
-                <v-chip :color="devStateColor(dev.state)" size="x-small" label>
+                <v-chip :color="devStateColor(dev.state)" size="x-small" label class="flex-shrink-0">
                   {{ devStateName(dev.state) }}
                 </v-chip>
               </v-list-item-title>
@@ -1006,4 +1006,8 @@ const getBand = (frequency) => {
 /* a row that opens the settings of its interface */
 .clickable { cursor: pointer; }
 .clickable:hover { background: rgba(var(--v-theme-on-surface), 0.06); }
+/* Phone: the settings and connect buttons stack, so the name and state chip keep the width */
+@media (max-width: 599.98px) {
+  :deep(.v-list-item__append) { flex-direction: column; align-items: flex-end; }
+}
 </style>

@@ -182,6 +182,7 @@ onBeforeUnmount(disconnect)
   cursor: pointer;
   padding: 0;
 }
+@media (pointer: coarse) { .term-btn { width: 40px; height: 40px; } }
 .term-btn .v-icon { font-size: 16px !important; width: 16px; height: 16px; }
 .term-btn.on { background: rgba(var(--v-theme-on-surface), 0.12); }
 .term-keys {

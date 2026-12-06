@@ -4,8 +4,8 @@
       <v-container class="fill-height" fluid>
         <v-row align="center" justify="center" class="text-center">
           <v-col cols="12">
-            <h1 class="text-h4 mb-10" style="width:450px; margin: 0 auto;">Welcome to UniTotem</h1>
-            <v-card class="elevation-12 pa-4 d-inline-block" width="450" rounded="lg">
+            <h1 class="text-h4 mb-10" style="max-width:450px; margin: 0 auto;">Welcome to UniTotem</h1>
+            <v-card class="elevation-12 pa-4 d-inline-block" style="width: min(450px, 100%)" rounded="lg">
               <v-card-title>{{ hostname }} - {{ ip_addr }}</v-card-title>
               <v-card-subtitle class="mb-4">{{ os_vers }}</v-card-subtitle>
               <v-card-text>
@@ -19,7 +19,7 @@
                 </v-form>
               </v-card-text>
             </v-card>
-            <div class="mt-4 text-grey" style="width:450px; margin: 0 auto;">
+            <div class="mt-4 text-grey" style="max-width:450px; margin: 0 auto;">
               <a href="https://github.com/a13ssandr0/unitotem" target="_blank" rel="noopener noreferrer"
                  class="text-high-emphasis">
                 <v-icon size="small">mdi-github</v-icon>

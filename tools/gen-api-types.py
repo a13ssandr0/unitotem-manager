@@ -8,10 +8,12 @@ and argument checking for `api.Settings.Audio.volume({...})`. Run it after addin
     .venv/bin/python tools/gen-api-types.py
 """
 import asyncio
+import atexit
 import contextlib
 import pathlib
 import shutil
 import sys
+import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.argv = sys.argv[:1]
@@ -35,6 +37,20 @@ def _no_folders_during_import():
 
 # the API needs an event loop at import
 asyncio.set_event_loop(asyncio.new_event_loop())
+
+# Env file and state files are read at import (module-level singletons, utils/environment.py, plugins/.../hotspot.py):
+# point them into a temp folder before the API is imported, as tests/conftest.py does, so no run reads /etc/unitotem.
+from utils import constants  # noqa: E402
+from utils.models.command_line import cmdargs  # noqa: E402
+
+_state_dir = pathlib.Path(tempfile.mkdtemp(prefix='unitotem-gen-api-'))
+atexit.register(shutil.rmtree, _state_dir, True)
+constants.envfile = _state_dir / 'unitotem.env'
+cmdargs.__dict__['envfile'] = constants.envfile
+for _name in ('assets_file', 'users_file', 'remote_file'):
+    cmdargs.__dict__[_name] = _state_dir / f'{_name}.json'
+constants.uploads_folder = cmdargs.__dict__['uploads_folder'] = _state_dir / 'uploaded'
+
 with _no_folders_during_import():
     from api.ws.endpoints import api  # noqa: E402
 

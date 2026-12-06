@@ -4,14 +4,14 @@
       <!-- Playlist -->
       <v-col cols="12" md="8">
         <v-card ref="playlistCard" class="playlist-card" :class="{'file-drag-over': fileDrag.over}" data-test="playlist-card">
-          <v-card-title class="d-flex align-center">
-            <v-tabs v-model="selectedPlaylist" color="primary" show-arrows>
+          <v-card-title class="d-flex align-center playlist-head">
+            <v-tabs v-model="selectedPlaylist" color="primary" show-arrows class="playlist-tabs">
               <v-tab v-for="playlist in playlists" :key="playlist.playlist_id" :value="playlist.playlist_id"
                      :text="playlist.name"></v-tab>
             </v-tabs>
             <v-btn icon="mdi-plus" title="New playlist" variant="text" density="compact"
                    @click="openNewPlaylistDialog"></v-btn>
-            <v-spacer></v-spacer>
+            <v-spacer class="playlist-spacer"></v-spacer>
             <div class="d-flex align-center">
               <v-btn icon="mdi-cog" title="Settings" variant="text" density="compact" class="mr-4" @click="openSettings"></v-btn>
               <v-btn icon="mdi-arrow-left" title="Previous" @click="back" variant="text" density="compact"></v-btn>
@@ -28,7 +28,7 @@
           <v-divider></v-divider>
 
           <v-list density="compact" lines="three" class="playlist-list" data-test="playlist-list">
-            <draggable v-model="playlistItems" item-key="uuid" handle=".mdi-drag-horizontal" @update="onDraggableUpdate">
+            <draggable v-model="playlistItems" item-key="uuid" handle=".mdi-drag-horizontal" :force-fallback="coarse" @update="onDraggableUpdate">
               <template #item="{ element: item, index }">
                 <v-list-item @mouseenter="hoveredRow = item.uuid" @mouseleave="hoveredRow = null"
                              :class="{ 'active-item': current_asset && item.uuid === current_asset.uuid,
@@ -36,7 +36,7 @@
                                        'drop-after': fileDrag.over && fileDrag.index === playlistItems.length && index === playlistItems.length - 1 }">
                   <!-- Row icon -->
                   <template v-slot:prepend>
-                    <v-icon v-if="hoveredRow === item.uuid">mdi-drag-horizontal</v-icon>
+                    <v-icon v-if="coarse || hoveredRow === item.uuid">mdi-drag-horizontal</v-icon>
                     <v-icon v-else-if="item.media_type === 1">mdi-image</v-icon>
                     <v-icon v-else-if="item.media_type === 2">mdi-video</v-icon>
                     <v-icon v-else-if="item.media_type === 3">mdi-music</v-icon>
@@ -266,7 +266,7 @@
               ></v-text-field>
             </v-col>
             <v-col cols="12">
-              <div class="d-flex align-center">
+              <div class="d-flex align-center flex-wrap">
                 <v-text-field
                   v-model.number="newUrlItem.duration"
                   label="Duration"
@@ -278,6 +278,7 @@
                   :disabled="isIndefinite"
                   hide-details="auto"
                   class="flex-grow-1"
+                  style="min-width: 180px"
                 ></v-text-field>
                 <v-checkbox
                   v-model="isIndefinite"
@@ -501,6 +502,8 @@ const newPlaylistName = ref('');
 const playlistItems = ref([]);
 
 const hoveredRow = ref(null);
+// A touch screen has no hover: the row handle is always shown and Sortable drags with its own pointer code (native drag needs a long press)
+const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
 const isReloading = ref(false);
 const showSettingsDialog = ref(false);
 const showDeletePlaylistDialog = ref(false);
@@ -1091,6 +1094,8 @@ const onDraggableUpdate = (event) => {
 
 .file-row { cursor: grab; user-select: none; -webkit-user-select: none; }
 .file-row.file-dragged { opacity: 0.5; }
+/* the playlist row handle: a finger on it drags, it does not scroll */
+.playlist-list .mdi-drag-horizontal { touch-action: none; padding: 10px; margin: -10px; box-sizing: content-box; }
 .file-handle { position: relative; z-index: 1; touch-action: none; cursor: grab; margin-inline: 4px 0; padding: 12px 6px; box-sizing: content-box; opacity: 0.7; }
 
 .file-ghost {
@@ -1148,5 +1153,14 @@ const onDraggableUpdate = (event) => {
 .btn-check:checked + .btn img {
   border-color: #0d6efd !important;
   border-width: 3px !important;
+}
+
+/* Phone: the playlist tabs keep a row of their own above the actions, so the name stays visible and selectable */
+@media (max-width: 599.98px) {
+  .playlist-head { flex-wrap: wrap; row-gap: 4px; }
+  .playlist-tabs { flex: 1 1 140px; min-width: 0; }
+  .playlist-spacer { display: none; }
+  .playlist-head > .d-flex { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .playlist-head > .d-flex > .mr-4, .playlist-head > .d-flex > .ml-4 { margin-inline: 0 !important; }
 }
 </style>

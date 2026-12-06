@@ -35,7 +35,7 @@ PORT = 9348
 
 
 async def main(args):
-    api = await board.Api(args.host).__aenter__()
+    api = await board.Api(args.host, args.user, args.password).__aenter__()
     failures, made = [], []
 
     def check(label, ok, detail=''):

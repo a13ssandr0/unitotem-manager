@@ -3,7 +3,7 @@
     <v-card
       class="ma-4"
       max-width="1000"
-      width="100%"
+      style="width: calc(100% - 32px)"
       :title="String($route.name)"
     >
       <v-card-text v-if="!outputs.length" class="text-medium-emphasis">No screen.</v-card-text>

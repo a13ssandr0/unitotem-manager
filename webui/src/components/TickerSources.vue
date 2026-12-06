@@ -1,6 +1,6 @@
 <template>
   <v-card v-if="canCall('Ticker/sources', currentUser)" variant="outlined" class="mt-6">
-    <v-card-title class="d-flex align-center ga-2">
+    <v-card-title class="d-flex align-center flex-wrap ga-2">
       <v-icon>mdi-rss</v-icon> News sources (RSS / Atom)
       <v-spacer></v-spacer>
       <v-btn size="small" variant="text" prepend-icon="mdi-refresh" :disabled="!sources.length" @click="api.Ticker.fetch_now({})">Fetch all now</v-btn>

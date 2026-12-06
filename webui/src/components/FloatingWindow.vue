@@ -250,6 +250,11 @@ onBeforeUnmount(() => {
   background: rgb(var(--v-theme-error));
   color: rgb(var(--v-theme-on-error));
 }
+/* Touch: 40 px title bar and buttons */
+@media (pointer: coarse) {
+  .floating-title { height: 40px; }
+  .fw-btn { width: 40px; height: 40px; margin-left: 0; }
+}
 .floating-actions {
   gap: 2px;
   margin-right: 6px;
