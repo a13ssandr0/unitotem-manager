@@ -258,11 +258,13 @@ class Scheduler(WSAPIBase):
              allow_pinch_zoom: Optional[bool] = None):
         am = playlists_manager.get(playlist_id)
         asset = am[uuid]
+        view_changed = False                    # what the window shows of the asset: not its name, dates or duration
 
         if name is not None and asset.name != name:
             asset.name = name
         if url is not None and asset.url != url:
             asset.url = url
+            view_changed = True
             # Re-derive from the upload manager when the file is known;
             # otherwise leave it undefined on purpose, which tells the viewer
             # to probe the URL and choose the container itself.
@@ -274,8 +276,10 @@ class Scheduler(WSAPIBase):
             asset.update_duration(duration)
         if fit is not None and asset.fit != fit:
             asset.fit = fit
+            view_changed = True
         if bg_color is not None and asset.bg_color != bg_color:
             asset.bg_color = bg_color
+            view_changed = True
         if ena_date is not None and asset.ena_date != ena_date:
             asset.ena_date = ena_date
         if dis_date is not None and asset.dis_date != dis_date:
@@ -289,14 +293,23 @@ class Scheduler(WSAPIBase):
             audio_changed = True
         if zoom is not None and asset.zoom != zoom:
             asset.zoom = zoom
+            view_changed = True
         if allow_pinch_zoom is not None and asset.allow_pinch_zoom != allow_pinch_zoom:
             asset.allow_pinch_zoom = allow_pinch_zoom
+            view_changed = True
         if enabled is not None and asset.enabled != enabled:
             asset.enabled = enabled
             # Enabling or disabling changes what should be on screen right now,
             # and the playback loop cannot notice a flag on its own.
             am.revalidate_current()
         am.save()
+        if view_changed:
+            # The window on screen follows the new fit, background, zoom or address now, not at its next showing
+            try:
+                from webview.controller import WebviewManager
+                WebviewManager.get_instance().asset_view_changed(am.playlist_id, asset)
+            except RuntimeError:
+                pass
         if audio_changed:
             # What is playing follows the new volume/mute now, not at its next showing
             try:

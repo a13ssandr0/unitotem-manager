@@ -128,6 +128,13 @@ class PlaylistLoop:
             webview_id, 'Show', **show_payload(self.playlist.current, window_id, self.playlist.current_page, pane))
 
 
+    async def send_view(self, asset: Asset):
+        """Address, fit, background, zoom or pinch of `asset`, edited while it is the one on screen: every pane of this
+        playlist shows it again with the new settings (a changed audio level is `send_audio`, which does not restart it)."""
+        for webview_id, window_id, pane in list(self.assigned_webviews):
+            await self.remote_ws.multicast(
+                webview_id, 'Show', **show_payload(asset, window_id, self.playlist.current_page, pane))
+
     async def send_audio(self, asset: Asset):
         """Volume and mute of `asset`, edited while it is the one on screen, to every pane of this playlist: the media
         keeps playing, a new Show would restart it."""
@@ -214,6 +221,13 @@ class WebviewManager:
         loop = self._loops.get(playlist_id)
         if loop is not None and loop.playlist.current.uuid == asset.uuid:
             asyncio.create_task(loop.send_audio(asset))
+
+    def asset_view_changed(self, playlist_id: str, asset: Asset):
+        """The address, fit, background, zoom or pinch setting of an asset was edited: windows showing it right now follow
+        at once."""
+        loop = self._loops.get(playlist_id)
+        if loop is not None and loop.playlist.current.uuid == asset.uuid:
+            asyncio.create_task(loop.send_view(asset))
 
     def remove_playlist_loop(self, playlist_id: str):
         loop = self._loops.pop(playlist_id, None)
