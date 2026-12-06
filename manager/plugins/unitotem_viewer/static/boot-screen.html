@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>UniTotem</title>
+  <link rel="preload" href="NotoSans.ttf" as="font" type="font/ttf" crossorigin>
   <script>
     /* The title is the name of the window in the compositor's list: on Wayland the compositor's window rules find the
        window of an output by it ('unitotem-<window id>', see wayland.py). Harmless on X11. */
@@ -1098,11 +1099,17 @@
     // The viewer keeps its own splash over this window until this page has really drawn a frame: the browser's first paint
     // is not ours (it can be white), so a fixed delay would show it. Two animation frames are the first one that is on
     // screen. Told through the DevTools binding utFrame, or when the viewer attaches after the fact (it asks for the flag).
+    // The wordmark is text in a web font and its ring is plain CSS: before the font has loaded the ring would be drawn alone
+    // (the text stays invisible), so the frame is only reported once the font is there, at most FONT_WAIT_MS after the load starts.
+    const FONT_WAIT_MS = 3000;
     window.__utFramed = false;
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    Promise.race([
+      document.fonts.load('1em "Noto Sans"').catch(() => {}),
+      new Promise(resolve => setTimeout(resolve, FONT_WAIT_MS)),
+    ]).then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
       window.__utFramed = true;
       if (typeof utFrame === 'function') utFrame('{}');
-    }));
+    })));
   </script>
 </body>
 </html>
