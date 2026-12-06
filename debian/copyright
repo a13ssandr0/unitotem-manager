@@ -91,6 +91,30 @@ Comment: Binary package python3-cefpython3: cefpython built from vendor/cefpytho
  libsrtp, jsoncpp, ...) under their own licenses; the list is Chromium's credits (tools/licenses) for the version built.
 License: BSD-3-Clause
 
+Files: usr/lib/unitotem-qt/*
+Copyright: The Qt Company Ltd. and other contributors (Qt 6.12.1, Qt for Python 6.12.1)
+           The Chromium Authors and the authors of the bundled libraries (Qt WebEngine 6.140, Chromium 140)
+Comment: Binary packages unitotem-qt6 and python3-unitotem-pyside6 (built by tools/qt-build, required by unitotem-viewer;
+ their own copyright files are in /usr/share/doc/unitotem-qt6 and /usr/share/doc/python3-unitotem-pyside6).
+ Qt modules are LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only; QtWebEngineProcess (with the Qt GPL exception 1.0) and the
+ Qt Wayland client graphics-integration plugins are GPL-3.0-only, which the GPL-3+ UniTotem code permits. The package ships
+ no Qt tool and no Wayland compositor module. Qt WebEngine bundles Chromium's FFmpeg with proprietary codecs and the
+ Chromium third-party libraries under their own licenses (notices: chromium-third-party.txt.gz, SPDX files under sbom/).
+ Qt Multimedia links Debian's FFmpeg libraries dynamically.
+License: LGPL-3 or GPL-2 or GPL-3
+
+License: LGPL-3
+ On Debian systems, the complete text of the GNU Lesser General Public License version 3 can be found in
+ /usr/share/common-licenses/LGPL-3.
+
+License: GPL-2
+ On Debian systems, the complete text of the GNU General Public License version 2 can be found in
+ /usr/share/common-licenses/GPL-2.
+
+License: GPL-3
+ On Debian systems, the complete text of the GNU General Public License version 3 can be found in
+ /usr/share/common-licenses/GPL-3.
+
 License: GPL-3+
  This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
  License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later

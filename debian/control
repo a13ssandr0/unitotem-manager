@@ -145,6 +145,8 @@ Architecture: all
 Depends: ${python3:Depends},
          ${misc:Depends},
          python3-cefpython3,
+         unitotem-qt6 (>= 6.12.1),
+         python3-unitotem-pyside6 (>= 6.12.1),
          python3-croniter,
          python3-pyside6.qtcore,
          python3-pyside6.qtgui,

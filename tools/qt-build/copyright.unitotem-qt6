@@ -1,0 +1,41 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Qt
+Source: https://download.qt.io/official_releases/qt/6.12/6.12.1/ and https://download.qt.io/official_releases/qtwebengine/6.140/6.140.0/
+
+Files: *
+Copyright: The Qt Company Ltd. and other contributors
+License: LGPL-3 or GPL-2 or GPL-3
+Comment: Qt modules (qtbase, qtdeclarative, qtmultimedia, qtsvg, qtimageformats, qtpositioning, qtwebchannel, qtshadertools,
+ qtwayland client, qtwebengine) are offered as LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only (or commercially). The Qt WebEngine
+ helper QtWebEngineProcess and the Qt Wayland graphics-integration client plugins are GPL-3.0-only (the first with the Qt GPL
+ exception 1.0, the text is in Qt-GPL-exception-1.0 next to this file). The package ships no Qt tool and no Wayland compositor
+ module. The licence of every module is in the SPDX files under sbom/. Qt is used here under GPL-3.0, which the GPL-3+ UniTotem
+ code permits.
+
+Files: usr/lib/unitotem-qt/lib/libQt6WebEngineCore.so.* usr/lib/unitotem-qt/libexec/QtWebEngineProcess usr/lib/unitotem-qt/resources/*
+Copyright: The Chromium Authors and the authors of the bundled libraries
+License: BSD-3-clause and others
+Comment: Qt WebEngine is built from Chromium 140 (security patches of Qt up to Chromium 157). Chromium's own licence is in
+ LICENSE.Chromium; the notices of every bundled third-party component (marked Shipped: yes in its README.chromium) are in
+ chromium-third-party.txt.gz. The build bundles Chromium's FFmpeg with the proprietary codecs (H.264, AAC); WebRTC, spell
+ checking, printing, PDF, extensions and Pepper plugins are disabled. Zlib, libpng, libjpeg, FreeType, HarfBuzz, WebP, Opus,
+ Snappy, libxml2, libxslt, minizip, NSS, NSPR and ICU data of the build tree are the Debian libraries named in Depends, except
+ resources/icudtl.dat (Unicode-3.0).
+
+Files: usr/lib/unitotem-qt/plugins/multimedia/libffmpegmediaplugin.so
+Copyright: The Qt Company Ltd.
+License: LGPL-3 or GPL-2 or GPL-3
+Comment: Qt Multimedia links Debian's FFmpeg libraries (libavcodec61, libavformat61, libavutil59, libswresample5, libswscale8) as shared
+ libraries; they are not part of this package.
+
+License: LGPL-3
+ On Debian systems the full text is /usr/share/common-licenses/LGPL-3.
+
+License: GPL-2
+ On Debian systems the full text is /usr/share/common-licenses/GPL-2.
+
+License: GPL-3
+ On Debian systems the full text is /usr/share/common-licenses/GPL-3.
+
+License: BSD-3-clause and others
+ The BSD-3-Clause text of Chromium is LICENSE.Chromium; the other licences are quoted in chromium-third-party.txt.gz.
