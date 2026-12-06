@@ -105,6 +105,11 @@ class OutputConfig(BaseModel, validate_assignment=True):
     # VCP codes the monitor answers for, from the capabilities string or, when the monitor cannot give one (common),
     # from asking for each code we use. DDC power needs D6; a monitor can have volume and input and no power control.
     ddc_features: list[str] = Field(default_factory=list)
+    # VCP 10 (luminance) as read by the last probe: its maximum (not always 100) and the value then
+    ddc_brightness_max: Optional[int] = Field(default=None, ge=1, le=65535)
+    ddc_brightness: Optional[int] = Field(default=None, ge=0, le=65535)
+    # The wanted brightness in percent (what the operator set): applied again after a wake or a start
+    brightness: Optional[int] = Field(default=None, ge=0, le=100)
 
 
 class ScreenControl(BaseModel, validate_assignment=True):

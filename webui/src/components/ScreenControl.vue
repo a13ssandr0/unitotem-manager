@@ -45,6 +45,22 @@
             </v-tooltip>
           </div>
 
+          <div class="d-flex align-center ga-3 mb-3" style="max-width: 520px">
+            <v-icon :color="brightnessState(screen).disabled ? 'grey' : undefined">mdi-brightness-6</v-icon>
+            <v-slider :model-value="brightnessShown(screen)" :min="brightnessState(screen).min" :max="brightnessState(screen).max"
+                      step="1" density="compact" hide-details aria-label="Brightness" :disabled="brightnessState(screen).disabled"
+                      @update:model-value="v => brightnessSync(screen).drag(v)"
+                      @end="v => brightnessSync(screen).release(v)">
+              <template v-slot:append>
+                <span class="text-body-2" style="min-width: 3ch; text-align: right">{{ brightnessShown(screen) }}%</span>
+              </template>
+            </v-slider>
+          </div>
+          <div v-if="brightnessState(screen).disabled || screen.brightness?.error || screen.brightness?.deferred"
+               class="text-caption mb-3" :class="screen.brightness?.error ? 'text-error' : 'text-medium-emphasis'">
+            {{ screen.brightness?.error || (brightnessState(screen).disabled ? brightnessState(screen).reason : 'Applied when the screen is on') }}
+          </div>
+
           <div v-if="screen.ddc_features.length" class="d-flex align-center flex-wrap ga-4 mb-3">
             <v-select v-if="screen.ddc_features.includes('60') && Object.keys(screen.input_sources).length" label="Input source" density="compact"
                       variant="outlined" hide-details style="max-width: 260px" :items="inputItems(screen)"
@@ -129,7 +145,8 @@
 
 <script setup>
 import {computed, reactive, ref, watch} from 'vue'
-import {api} from '@/api'
+import {api, canCall} from '@/api'
+import {createSliderSync, sliderState} from '@/brightness-core'
 
 // screen: the output name shown (one monitor per page section); null shows nothing
 const props = defineProps({screen: {type: String, default: null}})
@@ -140,6 +157,22 @@ const busy = reactive({})
 const method = reactive({})
 const volume = reactive({})
 const form = reactive({})
+const user = api.Settings.Security.current_user.use()
+const canBrightness = computed(() => canCall('Settings/Display/Screens/set_brightness', user.value))
+// One synchroniser per screen; `version` makes the template redraw when a hold ends
+const version = ref(0)
+const syncs = {}
+function brightnessSync(screen) {
+  return syncs[screen.name] ??= createSliderSync({
+    send: v => api.Settings.Display.Screens.set_brightness({name: screen.name, brightness: Math.round(v)}),
+    onChange: () => { version.value++ },
+  })
+}
+const brightnessState = (screen) => sliderState(screen.brightness, canBrightness.value)
+function brightnessShown(screen) {
+  void version.value
+  return Math.round(brightnessSync(screen).shown(brightnessState(screen).value))
+}
 const bauds = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200]
 
 const mechanismNames = {output: 'Display output', ddc: 'DDC/CI', cec: 'CEC', wol: 'Wake-on-LAN', serial: 'Serial', gpio: 'GPIO'}
@@ -205,6 +238,14 @@ function fillForm(screen) {
   }
   method[screen.name] ??= 'auto'
 }
+
+// The state of one screen's brightness changed (a write ended, a value was stored, another page moved the slider)
+api.Settings.Display.Screens.brightness.on(data => {
+  const screen = screens.value.find(s => s.name === data.name)
+  if (screen) screen.brightness = data.brightness
+  syncs[data.name]?.serverUpdate()
+  version.value++
+})
 
 api.Settings.Display.Screens.screens.on(data => {
   screens.value = data.screens

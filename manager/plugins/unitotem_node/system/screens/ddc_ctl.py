@@ -17,6 +17,7 @@ from ._exec import ToolMissing, ToolTimeout, run
 from .ddc import (BusNotFound, CommunicationFailed, DdcError, DetectedDisplay, VcpValue,
                   parse_capabilities, parse_detect, parse_getvcp_terse, parse_version, supports_ddc)
 
+VCP_BRIGHTNESS = '10'
 VCP_INPUT = '60'
 VCP_VOLUME = '62'
 VCP_MUTE = '8D'
@@ -147,7 +148,7 @@ async def power_state(bus: int) -> Optional[str]:
     return {POWER_ON: 'on', 0x04: 'standby', 0x05: 'off', 0x02: 'standby', 0x03: 'standby'}.get(value.value)
 
 
-FEATURES = (VCP_INPUT, VCP_VOLUME, VCP_MUTE, VCP_POWER)
+FEATURES = (VCP_BRIGHTNESS, VCP_INPUT, VCP_VOLUME, VCP_MUTE, VCP_POWER)
 
 
 async def probe_features(bus: int, caps: dict) -> list[str]:

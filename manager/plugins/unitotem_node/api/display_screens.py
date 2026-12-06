@@ -70,6 +70,25 @@ class Screens(IdentifyScreen, WSAPIBase):
             return WSResponse(error=str(exc))
         return None
 
+    @UserPerms.requires.power
+    async def brightness(self, name: str):
+        """The brightness of one output: percent, range, backend, and why it is unavailable."""
+        try:
+            info = await control.brightness_info(name)
+        except ValueError as exc:
+            return WSResponse(error=str(exc))
+        return WSBroadcast(self.brightness, name=name, brightness=info)
+
+    @UserPerms.requires.power
+    async def set_brightness(self, name: str, brightness: int):
+        """Set the brightness in percent (a backlight never goes below 1). Only the newest value of a drag is written; the
+        answer and every later update come on `brightness`."""
+        try:
+            info = await control.set_brightness(name, brightness)
+        except (ScreenControlError, ValueError) as exc:
+            return WSResponse(error=str(exc))
+        return WSBroadcast(self.brightness, name=name, brightness=info)
+
     async def gpio_lines(self):
         """The GPIO chips of this machine and their lines (name, and who uses each), for choosing the line of a screen."""
         from ..system.screens import gpio

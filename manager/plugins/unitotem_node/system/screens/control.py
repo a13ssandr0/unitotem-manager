@@ -16,7 +16,7 @@ from typing import Optional
 from loguru import logger
 
 from unitotem_node.models.screen_control import OutputConfig, ScreenControl, screen_control
-from . import cec, ddc_ctl, gpio, serial, wayland, wol
+from . import brightness, cec, ddc_ctl, gpio, serial, wayland, wol
 from ._exec import ToolMissing, ToolTimeout
 from .ddc import DdcError
 from utils.outputs import find_renamed
@@ -128,6 +128,7 @@ async def screens() -> list[dict]:
     _adopt_renamed(list(x_outputs))
     tools = await _tools()
     names = list(x_outputs) + [n for n in screen_control.outputs if n not in x_outputs]
+    backlights = brightness.assign(names, await asyncio.to_thread(brightness.discover))
     gone = [n for n in _commanded_off if n not in x_outputs]
     for name in gone:
         _commanded_off.pop(name)        # the link dropped: the monitor was switched on again (or is gone)
@@ -147,6 +148,7 @@ async def screens() -> list[dict]:
             'identity': cfg.identity,
             'mechanisms': _availability(name, cfg, x, tools, await _cec_device(name, cfg, tools['cec_devices'])),
             'ddc_features': cfg.ddc_features,
+            'brightness': _brightness_info(name, cfg, tools['ddc'], x, backlights.get(name)),
             'input_sources': {k: v for k, v in cfg.ddc_capabilities.get(ddc_ctl.VCP_INPUT, {}).items()},
             'config': {
                 'on_mechanism': cfg.on_mechanism, 'off_mechanism': cfg.off_mechanism,
@@ -159,6 +161,22 @@ async def screens() -> list[dict]:
             'cec_devices': [d.path for d in tools['cec_devices']],
         })
     return out
+
+
+async def _probe_brightness(name: str, cfg: OutputConfig):
+    """Range and value of VCP 10, read once per probe; a monitor believed off is not asked (the earlier reading stays)."""
+    if ddc_ctl.VCP_BRIGHTNESS not in cfg.ddc_features or name in _commanded_off:
+        return
+    try:
+        value = await ddc_ctl.getvcp(cfg.ddc_bus, ddc_ctl.VCP_BRIGHTNESS)
+    except (DdcError, ToolTimeout, ToolMissing) as exc:
+        logger.warning('Cannot read the brightness of {}: {}', name, exc)
+        return
+    if value is None or not value.max_value or value.kind != 'C':
+        cfg.ddc_features = [c for c in cfg.ddc_features if c != ddc_ctl.VCP_BRIGHTNESS]
+        cfg.ddc_brightness_max = cfg.ddc_brightness = None
+        return
+    cfg.ddc_brightness_max, cfg.ddc_brightness = value.max_value, min(value.value, value.max_value)
 
 
 async def _probe(only: Optional[str]):
@@ -186,6 +204,7 @@ async def _probe(only: Optional[str]):
             except (DdcError, ToolTimeout, ToolMissing) as exc:
                 logger.warning('Cannot read the capabilities of {}: {}', name, exc)
             cfg.ddc_features = await ddc_ctl.probe_features(match.bus, cfg.ddc_capabilities)
+            await _probe_brightness(name, cfg)
         else:
             cfg.ddc_features = []
         logger.info('Probed {}: identity {} ddc bus {}', name, cfg.identity, cfg.ddc_bus)
@@ -288,6 +307,8 @@ async def set_power(name: str, state: str, mechanism: str = 'auto', operator: bo
                     changed = True
                 if changed:
                     _save_commanded()
+                if on:
+                    reapply_after_wake(name)
                 return mech
             except (RuntimeError, DdcError, ToolMissing, ToolTimeout, OSError, ValueError, ScreenControlError) as exc:
                 logger.warning('Screen {}: {} failed to switch {}: {}', name, mech, state, exc)
@@ -346,6 +367,187 @@ async def set_mute(name: str, mute: bool):
         await ddc_ctl.setvcp(bus, ddc_ctl.VCP_MUTE, ddc_ctl.MUTE_ON if mute else ddc_ctl.MUTE_OFF)
     except DdcError as exc:
         raise ScreenControlError(str(exc)) from exc
+
+
+# ── brightness ────────────────────────────────────────────────────────────────
+
+_coalescer = brightness.Coalescer()
+_brightness_errors: dict[str, str] = {}
+_reapplying: dict[str, asyncio.Task] = {}
+_brightness_listener = None
+
+
+def set_brightness_listener(callback):
+    """`callback(name)` (async) is awaited after a brightness write ended or a wanted value was stored: the node broadcasts it."""
+    global _brightness_listener
+    _brightness_listener = callback
+
+
+async def _brightness_changed(name: str):
+    if _brightness_listener is not None:
+        try:
+            await _brightness_listener(name)
+        except Exception:
+            logger.exception('Brightness update of {} was not delivered', name)
+
+
+def _deferred(name: str, x: Optional[wayland.Output]) -> bool:
+    """A monitor believed off (commanded, or not driven): nothing is sent to it, the wanted value waits for the wake."""
+    return name in _commanded_off or x is None or not x.active
+
+
+def _brightness_backend(cfg: OutputConfig, ddc_state: tuple, bl: Optional[brightness.Backlight]) -> tuple[Optional[str], str]:
+    """(backend, reason): the backlight of the output first (kernel interface, fast), else DDC/CI VCP 10."""
+    if bl is not None:
+        return 'backlight', ''
+    if cfg.ddc_bus is None:
+        return None, 'no backlight and no DDC/CI on this output'
+    if not ddc_state[0]:
+        return None, ddc_state[1]
+    if ddc_ctl.VCP_BRIGHTNESS not in cfg.ddc_features:
+        return None, 'this monitor has no brightness control over DDC/CI (run a probe)'
+    if not cfg.ddc_brightness_max:
+        return None, 'the brightness range of this monitor is unknown (run a probe)'
+    return 'ddc', ''
+
+
+def _brightness_info(name: str, cfg: OutputConfig, ddc_state: tuple, x: Optional[wayland.Output],
+                     bl: Optional[brightness.Backlight]) -> dict:
+    backend, reason = _brightness_backend(cfg, ddc_state, bl)
+    info = {'available': backend is not None, 'reason': reason, 'backend': backend, 'percent': None,
+            'min': 0, 'max': 100, 'raw_max': None, 'deferred': False,
+            'pending': _coalescer.busy(name), 'error': _brightness_errors.get(name, '')}
+    if backend is None:
+        return info
+    info['min'] = 1 if backend == 'backlight' else 0
+    info['deferred'] = _deferred(name, x)
+    if backend == 'backlight':
+        info['raw_max'] = bl.max
+        raw = brightness.read_backlight(bl)
+        info['percent'] = brightness.to_percent(raw, bl.max) if raw is not None else cfg.brightness
+        if cfg.brightness is not None and (info['pending'] or info['deferred']):
+            info['percent'] = cfg.brightness            # the value on its way is the one to show
+    else:
+        info['raw_max'] = cfg.ddc_brightness_max
+        # DDC is not read on every update (slow): what was wanted, else what the probe read
+        if cfg.brightness is not None:
+            info['percent'] = cfg.brightness
+        elif cfg.ddc_brightness is not None:
+            info['percent'] = brightness.to_percent(cfg.ddc_brightness, cfg.ddc_brightness_max)
+    if info['percent'] is not None:
+        info['percent'] = max(info['min'], info['percent'])
+    return info
+
+
+async def _brightness_context(name: str):
+    cfg = screen_control.output(name)
+    outputs = await wayland.outputs()
+    x = next((o for o in outputs if o.name == name), None)
+    names = [o.name for o in outputs] + ([name] if x is None else [])
+    bl = brightness.assign(names, await asyncio.to_thread(brightness.discover)).get(name)
+    return cfg, x, bl, await ddc_ctl.available()
+
+
+async def brightness_info(name: str) -> dict:
+    cfg, x, bl, ddc_state = await _brightness_context(name)
+    return _brightness_info(name, cfg, ddc_state, x, bl)
+
+
+async def _write_brightness(name: str, backend: str, bl: Optional[brightness.Backlight], percent: int):
+    cfg = screen_control.output(name)
+    try:
+        if backend == 'backlight':
+            raw = brightness.to_raw(percent, bl.max, 'backlight')
+            await asyncio.to_thread(brightness.write_backlight, bl, raw)
+        else:
+            raw = brightness.to_raw(percent, cfg.ddc_brightness_max, 'ddc')
+            await ddc_ctl.setvcp(cfg.ddc_bus, ddc_ctl.VCP_BRIGHTNESS, raw)
+            cfg.ddc_brightness = raw
+    except (DdcError, ToolMissing, ToolTimeout, OSError, ValueError) as exc:
+        raise ScreenControlError(str(exc)) from exc
+
+
+def _submit_brightness(name: str, backend: str, bl: Optional[brightness.Backlight], percent: int):
+    async def write(value):
+        await _write_brightness(name, backend, bl, value)
+
+    async def done(value, error):
+        if error is None:
+            _brightness_errors.pop(name, None)
+        else:
+            logger.warning('Screen {}: brightness {} % not written: {}', name, value, error)
+            _brightness_errors[name] = str(error)
+        if not _coalescer.pending(name):
+            screen_control.save()                      # once per burst: the last value
+        await _brightness_changed(name)
+
+    interval = brightness.BACKLIGHT_INTERVAL if backend == 'backlight' else brightness.DDC_INTERVAL
+    _coalescer.submit(name, percent, write, interval, done)
+
+
+async def set_brightness(name: str, percent) -> dict:
+    """Store the wanted brightness of an output (percent, clamped to the backend's range) and send it, newest value only, unless the
+    monitor is believed off: it is then sent when the monitor wakes. Returns the brightness info; the write ends later."""
+    cfg, x, bl, ddc_state = await _brightness_context(name)
+    backend, reason = _brightness_backend(cfg, ddc_state, bl)
+    if backend is None:
+        raise ScreenControlError(reason)
+    try:
+        percent = brightness.clamp_percent(percent, backend)
+    except ValueError as exc:
+        raise ScreenControlError(str(exc)) from exc
+    cfg.brightness = percent
+    if _deferred(name, x):
+        screen_control.save()
+        _brightness_errors.pop(name, None)
+        await _brightness_changed(name)
+    else:
+        _submit_brightness(name, backend, bl, percent)
+    return _brightness_info(name, cfg, ddc_state, x, bl)
+
+
+async def apply_wanted(name: str) -> bool:
+    """Send the stored brightness of an output. False when there is nothing to send now (none stored, monitor believed off, no backend)."""
+    cfg, x, bl, ddc_state = await _brightness_context(name)
+    backend, _ = _brightness_backend(cfg, ddc_state, bl)
+    if cfg.brightness is None or backend is None or _deferred(name, x):
+        return False
+    await _write_brightness(name, backend, bl, brightness.clamp_percent(cfg.brightness, backend))
+    _brightness_errors.pop(name, None)
+    await _brightness_changed(name)
+    return True
+
+
+async def _reapply(name: str, delays=brightness.REAPPLY_DELAYS):
+    """After a wake: many monitors ignore or reset VCP 10 while off and answer DDC late, so the stored value is retried a few times."""
+    for delay in delays:
+        await asyncio.sleep(delay)
+        try:
+            await apply_wanted(name)
+            return
+        except (ScreenControlError, ValueError) as exc:
+            logger.info('Screen {}: brightness not applied yet: {}', name, exc)
+
+
+def reapply_after_wake(name: str):
+    if screen_control.outputs.get(name) is None or screen_control.outputs[name].brightness is None:
+        return
+    task = _reapplying.get(name)
+    if task is not None and not task.done():
+        task.cancel()
+    _reapplying[name] = asyncio.get_running_loop().create_task(_reapply(name), name=f'brightness-reapply-{name}')
+
+
+async def apply_all():
+    """At start and after a resume: every stored brightness that can be sent now, the others wait for their wake."""
+    for name, cfg in list(screen_control.outputs.items()):
+        if cfg.brightness is None:
+            continue
+        try:
+            await apply_wanted(name)
+        except (ScreenControlError, ValueError) as exc:
+            logger.warning('Screen {}: stored brightness not applied: {}', name, exc)
+            reapply_after_wake(name)
 
 
 def configure(name: str, **changes):
@@ -419,5 +621,6 @@ async def wake_all(budget: float = 240, interval: float = 20, on_done=None):
         if loop.time() + interval > deadline:
             break
         await asyncio.sleep(interval)
+    await apply_all()
     if on_done is not None:
         await on_done()

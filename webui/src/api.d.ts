@@ -110,6 +110,8 @@ export interface Api {
         set_mode: ApiCall<{ name: string; width: number; height: number; refresh_mhz: number }>
       }
       Screens: {
+        /** The brightness of one output: percent, range, backend, and why it is unavailable. [requires: power] */
+        brightness: ApiCall<{ name: string }>
         /** Change how an output is controlled. `wol` is {mac, broadcast?, port?}, `serial` is [requires: admin] */
         configure: ApiCall<{ name: string; on_mechanism?: null | string; off_mechanism?: null | string; power_on_at_start?: boolean | null; wol?: any | null; serial?: any | null; gpio?: any | null; cec_device?: null | string; clear_wol?: boolean; clear_serial?: boolean; clear_gpio?: boolean; clear_cec?: boolean }>
         /** The GPIO chips of this machine and their lines (name, and who uses each), for choosing the line of a screen. [requires: admin] */
@@ -126,6 +128,8 @@ export interface Api {
         set_input: ApiCall<{ name: string; source: number }>
         /** [requires: audio] */
         set_mute: ApiCall<{ name: string; mute: boolean }>
+        /** Set the brightness in percent (a backlight never goes below 1). Only the newest value of a drag is written; the [requires: power] */
+        set_brightness: ApiCall<{ name: string; brightness: number }>
         /** Switch a monitor 'on' or 'off' with one mechanism, or 'auto' to try them in order. [requires: power] */
         set_power: ApiCall<{ name: string; state: string; mechanism?: string }>
         /** The speaker volume of a monitor over DDC/CI, 0 to 100. [requires: audio] */

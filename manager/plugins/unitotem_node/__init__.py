@@ -30,6 +30,11 @@ def on_startup(loop):
             await WS.broadcast('Settings/Display/Screens/screens', screens=await control.screens(),
                                probing=control.probing())
 
+        async def brightness_changed(name):
+            await WS.broadcast('Settings/Display/Screens/brightness', name=name,
+                               brightness=await control.brightness_info(name))
+
+        control.set_brightness_listener(brightness_changed)
         try:
             try:
                 await wayland.wake_all()
@@ -307,7 +312,7 @@ def _touch_changed():
 
 # The configuration of each output (mechanism, Wake-on-LAN, serial, GPIO, CEC adapter). The probe results (DDC bus,
 # advertised inputs, identity) describe the machine the archive was taken on: they are never restored, the local ones stay.
-_SCREEN_PROBE_FIELDS = ('identity', 'ddc_bus', 'ddc_capabilities', 'ddc_features')
+_SCREEN_PROBE_FIELDS = ('identity', 'ddc_bus', 'ddc_capabilities', 'ddc_features', 'ddc_brightness_max', 'ddc_brightness')
 
 
 def _screen_config(name: str, entry: dict, current):
