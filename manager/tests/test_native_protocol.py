@@ -253,13 +253,13 @@ def test_backend_default_and_environment(monkeypatch, tmp_path):
     from utils.models.viewer import viewer_settings
     monkeypatch.setattr(type(viewer_settings), '_filepath', staticmethod(lambda: tmp_path / 'viewer_settings.json'))
     monkeypatch.delenv('UNITOTEM_VIEWER_BACKEND', raising=False)
-    assert selected_backend() == 'cef'                                  # no file
-    (tmp_path / 'viewer_settings.json').write_text(json.dumps({'viewer_backend': 'native'}))
-    assert selected_backend() == 'native'
+    assert selected_backend() == 'native'                               # no file
+    (tmp_path / 'viewer_settings.json').write_text(json.dumps({'viewer_backend': 'cef'}))
+    assert selected_backend() == 'cef'
     (tmp_path / 'viewer_settings.json').write_text(json.dumps({'viewer_backend': 'other'}))
-    assert selected_backend() == 'cef'
+    assert selected_backend() == 'native'
     (tmp_path / 'viewer_settings.json').write_text('{broken')
-    assert selected_backend() == 'cef'
+    assert selected_backend() == 'native'
     monkeypatch.setenv('UNITOTEM_VIEWER_BACKEND', 'native')
     assert selected_backend() == 'native'
     monkeypatch.setenv('UNITOTEM_VIEWER_BACKEND', 'cef')

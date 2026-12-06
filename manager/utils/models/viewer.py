@@ -154,7 +154,7 @@ class ViewerSettings(BaseModel, validate_assignment=True):
 
     # Which viewer draws the screens: 'cef' (web pages for every content type) or 'native' (Qt, web pages in QtWebEngine). Read at
     # viewer start, so a change takes effect on the next start. Older versions ignore the key.
-    viewer_backend: Literal['cef', 'native'] = 'cef'
+    viewer_backend: Literal['cef', 'native'] = 'native'
 
     # Where each window sends its sound: "<viewer id>|<screen name>" -> output description, absent for the default.
     # Keyed on the screen like the playlist assignments, so it survives unplugging and replugging a monitor.

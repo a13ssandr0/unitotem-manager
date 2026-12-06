@@ -15,8 +15,8 @@ _quit_requested = False
 
 
 def selected_backend() -> str:
-    """`cef` (default) or `native`: the environment variable UNITOTEM_VIEWER_BACKEND, else the node setting `viewer_backend` of
-    viewer_settings.json. Anything else is `cef`."""
+    """`native` (default) or `cef`: the environment variable UNITOTEM_VIEWER_BACKEND, else the node setting `viewer_backend` of
+    viewer_settings.json. Anything else is `native`."""
     value = os.environ.get('UNITOTEM_VIEWER_BACKEND')
     if value is None:
         try:
@@ -25,7 +25,7 @@ def selected_backend() -> str:
                 value = json.load(file).get('viewer_backend')
         except (OSError, ValueError, AttributeError, ImportError):
             value = None
-    return 'native' if value == 'native' else 'cef'
+    return 'cef' if value == 'cef' else 'native'
 
 
 def run_gui(on_quit) -> bool:
