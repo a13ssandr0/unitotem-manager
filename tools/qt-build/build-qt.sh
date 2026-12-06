@@ -3,10 +3,10 @@
 # (a volume, so later stages and the packaging see it). Idempotent: a finished stage leaves $WORK/.done-STAGE.
 # usage: build-qt.sh ARCH STAGE...   ARCH = amd64 (native) | arm64 (cross, needs the amd64 prefix as QT_HOST_PATH)
 # stages: base shadertools declarative svg imageformats wayland multimedia webchannel positioning webengine
-# env: SRC (sources), WORK (build trees), JOBS
+# env: SRC (sources), WORK (build trees), JOBS, PATCHES (default /patches: patch series per module, see patch_module)
 set -eu
 ARCH=${1:?arch}; shift
-SRC=${SRC:-/src}; WORK=${WORK:-/work}; JOBS=${JOBS:-$(nproc)}
+SRC=${SRC:-/src}; WORK=${WORK:-/work}; JOBS=${JOBS:-$(nproc)}; PATCHES=${PATCHES:-/patches}
 PREFIX=/usr/lib/unitotem-qt
 mkdir -p "$WORK"
 COMMON=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$PREFIX -DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DBUILD_WITH_PCH=OFF)
@@ -17,16 +17,41 @@ if [ "$ARCH" = arm64 ]; then
   CROSS=(-DCMAKE_TOOLCHAIN_FILE=/toolchain-arm64.cmake -DQT_HOST_PATH=${QT_HOST_PATH:-/qt-host} -DQT_FEATURE_cross_compile=ON -DPKG_CONFIG_EXECUTABLE=/usr/bin/pkg-config -DQT_BUILD_INTERNALS_SKIP_PKG_CONFIG_ADJUSTMENT=ON)
 fi
 log() { echo "$(date +%F\ %T) [$ARCH] $*"; }
+# patch_module MODULE: applies $PATCHES/MODULE/*.patch (p1, in name order) to $SRC/MODULE once. Idempotent: a patch that no longer
+# applies forward but reverses cleanly counts as applied; anything else stops the build. $SRC/MODULE/.unitotem-patch-NAME marks a
+# patch as applied.
+patch_module() {
+  local mod=$1 p src="$SRC/$1" mark
+  for p in "$PATCHES/$mod"/*.patch; do
+    [ -e "$p" ] || continue
+    mark="$src/.unitotem-patch-$(basename "$p")"
+    [ -f "$mark" ] && continue
+    if patch -p1 -d "$src" --dry-run -s < "$p" > /dev/null 2>&1; then
+      patch -p1 -d "$src" -s < "$p"; log "$mod: applied $(basename "$p")"
+    elif patch -p1 -d "$src" -R --dry-run -s < "$p" > /dev/null 2>&1; then
+      log "$mod: $(basename "$p") already applied"
+    else
+      log "$mod: $(basename "$p") does not apply"; exit 1
+    fi
+    touch "$mark"
+  done
+}
 run() { # stage, source dir name, extra cmake args...
   local st=$1 mod=$2; shift 2
-  [ -f "$WORK/.done-$st" ] && { log "$st already built"; return; }
+  # a stage with patches is rebuilt when the patch set changes: its .done file holds the patch set hash
+  local stamp=""
+  [ -d "$PATCHES/$mod" ] && stamp=$(cat "$PATCHES/$mod"/*.patch 2> /dev/null | sha256sum | cut -c1-16)
+  if [ -f "$WORK/.done-$st" ] && { [ -z "$stamp" ] || [ "$(cat "$WORK/.done-$st")" = "$stamp" ]; }; then
+    log "$st already built"; return
+  fi
+  patch_module "$mod"
   log "$st: configure"
   cmake -S "$SRC/$mod" -B "$WORK/$st" "${COMMON[@]}" "${CROSS[@]}" -DCMAKE_PREFIX_PATH=$PREFIX "$@"
   log "$st: build"
   cmake --build "$WORK/$st" --parallel "$JOBS"
   log "$st: install"
   cmake --install "$WORK/$st"
-  touch "$WORK/.done-$st"; log "$st done"
+  echo "$stamp" > "$WORK/.done-$st"; log "$st done"
 }
 for s in "$@"; do
   case $s in

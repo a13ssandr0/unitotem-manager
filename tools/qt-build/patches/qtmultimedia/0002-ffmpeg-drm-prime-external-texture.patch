@@ -1,0 +1,614 @@
+Subject: [PATCH 2/2] FFmpeg backend: zero-copy DRM PRIME frames as one external texture
+
+V4L2 stateful decoders (h264_v4l2m2m on Raspberry Pi) can output AV_PIX_FMT_DRM_PRIME frames. The
+frame's dma-buf planes are imported as ONE EGLImage (EGL_LINUX_DMA_BUF_EXT) and sampled as
+GL_TEXTURE_EXTERNAL_OES: drivers without single-channel texture formats (VC4: no GL_ARB_texture_rg)
+cannot sample planar YUV as R8/RG8 textures. The frame format is Format_SamplerExternalOES, decided
+per frame in the video renderer: only when the sink renders through an OpenGL ES RHI and the frame is
+a linear single-layer YU12/YV12/NV12/NV21 buffer. Every other frame keeps the existing path
+(DRM_PRIME frames converted to system memory by av_hwframe_transfer_data). An import failure disables
+the path for the process. QT_FFMPEG_DISABLE_DRM_ZEROCOPY=1 keeps get_format from choosing DRM_PRIME.
+Inspired by Qt's VA-API texture converter (qffmpeghwaccel_vaapi.cpp).
+
+diff --git a/src/plugins/multimedia/ffmpeg/CMakeLists.txt b/src/plugins/multimedia/ffmpeg/CMakeLists.txt
+index 5c744f7..a8a2d54 100644
+--- a/src/plugins/multimedia/ffmpeg/CMakeLists.txt
++++ b/src/plugins/multimedia/ffmpeg/CMakeLists.txt
+@@ -110,6 +110,15 @@ if (LINUX OR ANDROID)
+     qt_internal_multimedia_add_ffmpeg_stubs()
+ endif()
+ 
++if (QT_FEATURE_linux_dmabuf AND QT_FEATURE_opengl AND QT_FEATURE_egl)
++    qt_internal_extend_target(FFmpegMediaPluginImplPrivate
++        SOURCES
++            qffmpeghwaccel_drm.cpp qffmpeghwaccel_drm_p.h
++        LIBRARIES
++            EGL::EGL
++    )
++endif()
++
+ if (QT_FEATURE_vaapi)
+     qt_internal_extend_target(FFmpegMediaPluginImplPrivate
+         SOURCES
+diff --git a/src/plugins/multimedia/ffmpeg/playbackengine/qffmpegvideorenderer.cpp b/src/plugins/multimedia/ffmpeg/playbackengine/qffmpegvideorenderer.cpp
+index 1cb24c9..0593c9e 100644
+--- a/src/plugins/multimedia/ffmpeg/playbackengine/qffmpegvideorenderer.cpp
++++ b/src/plugins/multimedia/ffmpeg/playbackengine/qffmpegvideorenderer.cpp
+@@ -4,6 +4,11 @@
+ #include "qffmpegvideorenderer_p.h"
+ 
+ #include "qffmpegvideobuffer_p.h"
++#include "qffmpegvideosink_p.h"
++
++#if QT_CONFIG(linux_dmabuf)
++#  include "qffmpeghwaccel_drm_p.h"
++#endif
+ 
+ #include <QtMultimedia/qvideosink.h>
+ #include <QtMultimedia/private/qvideoframe_p.h>
+@@ -66,7 +71,20 @@ VideoRenderer::RenderingResult VideoRenderer::renderInternal(Frame frame)
+ #endif
+ 
+     const auto pixelAspectRatio = codecContext->pixelAspectRatio(frame.avFrame());
+-    auto buffer = std::make_unique<QFFmpegVideoBuffer>(frame.takeAVFrame(), pixelAspectRatio);
++
++    // DRM PRIME frames shown without copying: one external texture, only for an OpenGL ES sink
++    // (decided per frame; other frames keep the copying path)
++    bool externalTexture = false;
++#if QT_CONFIG(linux_dmabuf)
++    if (frame.avFrame()->format == AV_PIX_FMT_DRM_PRIME
++        && QFFmpeg::DRMTextureConverter::supportsFrame(*frame.avFrame())) {
++        auto *platformSink = qobject_cast<QFFmpegVideoSink *>(m_sink->platformVideoSink());
++        externalTexture = platformSink && platformSink->hasOpenGLESRhi();
++    }
++#endif
++
++    auto buffer = std::make_unique<QFFmpegVideoBuffer>(frame.takeAVFrame(), pixelAspectRatio,
++                                                       externalTexture);
+     QVideoFrameFormat format(buffer->size(), buffer->pixelFormat());
+     format.setColorSpace(buffer->colorSpace());
+     format.setColorTransfer(buffer->colorTransfer());
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpeghwaccel.cpp b/src/plugins/multimedia/ffmpeg/qffmpeghwaccel.cpp
+index 8095010..b46c88a 100644
+--- a/src/plugins/multimedia/ffmpeg/qffmpeghwaccel.cpp
++++ b/src/plugins/multimedia/ffmpeg/qffmpeghwaccel.cpp
+@@ -3,6 +3,10 @@
+ 
+ #include "qffmpeghwaccel_p.h"
+ 
++#if QT_CONFIG(linux_dmabuf)
++#  include "qffmpeghwaccel_drm_p.h"
++#endif
++
+ #ifdef Q_OS_WINDOWS
+ #  include "qffmpeghwaccel_d3d11_p.h"
+ #  include <QtCore/private/qsystemlibrary_p.h>
+@@ -357,6 +361,16 @@ AVPixelFormat getFormat(AVCodecContext *codecContext, const AVPixelFormat *fmt)
+         }
+     }
+ 
++#if QT_CONFIG(linux_dmabuf)
++    // V4L2 stateful decoders can hand out their buffers as DRM PRIME frames: shown through one
++    // external texture when the sink renders with OpenGL ES, converted to system memory otherwise
++    if (DRMTextureConverter::isEnabled()
++        && findIf(suggestedFormats, [](AVPixelFormat f) { return f == AV_PIX_FMT_DRM_PRIME; })) {
++        qCDebug(qLHWAccel) << "Selected format" << AV_PIX_FMT_DRM_PRIME << "for zero-copy display";
++        return AV_PIX_FMT_DRM_PRIME;
++    }
++#endif
++
+     // prefer video formats we can handle directly
+     const auto noConversionFormat = findIf(suggestedFormats, &isNoConversionFormat);
+     if (noConversionFormat) {
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpeghwaccel_drm.cpp b/src/plugins/multimedia/ffmpeg/qffmpeghwaccel_drm.cpp
+new file mode 100644
+index 0000000..5d56948
+--- /dev/null
++++ b/src/plugins/multimedia/ffmpeg/qffmpeghwaccel_drm.cpp
+@@ -0,0 +1,275 @@
++// Copyright (C) 2026 The Qt Company Ltd.
++// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++#include "qffmpeghwaccel_drm_p.h"
++
++#include "qffmpeg_p.h"
++#include "qffmpeghwaccel_p.h"
++
++#include <QtMultimedia/private/qeglimagefunctions_p.h>
++#include <QtMultimedia/private/qmultimedia_gl_support_p.h>
++
++#include <QtGui/qopenglcontext.h>
++#include <QtGui/qopenglfunctions.h>
++#include <QtGui/rhi/qrhi.h>
++#include <QtCore/qloggingcategory.h>
++
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++
++#include <atomic>
++#include <cstring>
++#include <iterator>
++
++extern "C" {
++#include <libavutil/hwcontext_drm.h>
++}
++
++#ifndef GL_TEXTURE_EXTERNAL_OES
++#  define GL_TEXTURE_EXTERNAL_OES 0x8D65
++#endif
++
++// drm_fourcc.h values (kept here: the header is not needed otherwise)
++static constexpr uint32_t drmFourcc(char a, char b, char c, char d)
++{
++    return uint32_t(a) | (uint32_t(b) << 8) | (uint32_t(c) << 16) | (uint32_t(d) << 24);
++}
++static constexpr uint32_t DrmFormatYuv420 = drmFourcc('Y', 'U', '1', '2');
++static constexpr uint32_t DrmFormatYvu420 = drmFourcc('Y', 'V', '1', '2');
++static constexpr uint32_t DrmFormatNv12 = drmFourcc('N', 'V', '1', '2');
++static constexpr uint32_t DrmFormatNv21 = drmFourcc('N', 'V', '2', '1');
++static constexpr uint64_t DrmFormatModLinear = 0;
++static constexpr uint64_t DrmFormatModInvalid = 0x00ffffffffffffffULL;
++
++QT_BEGIN_NAMESPACE
++
++Q_STATIC_LOGGING_CATEGORY(qLHWAccelDRM, "qt.multimedia.ffmpeg.hwaccel.drm");
++
++namespace QFFmpeg {
++
++using namespace QtMultimediaPrivate;
++
++namespace {
++
++// Set once an import fails for a reason that will repeat for later frames.
++std::atomic_bool importBroken{ false };
++
++const AVDRMFrameDescriptor *descriptorOf(const AVFrame &frame)
++{
++    return frame.format == AV_PIX_FMT_DRM_PRIME
++            ? reinterpret_cast<const AVDRMFrameDescriptor *>(frame.data[0])
++            : nullptr;
++}
++
++bool isSupportedFourcc(uint32_t fourcc)
++{
++    return fourcc == DrmFormatYuv420 || fourcc == DrmFormatYvu420 || fourcc == DrmFormatNv12
++            || fourcc == DrmFormatNv21;
++}
++
++// Owns the GL texture and the dma-buf import; keeps the decoder buffer referenced while the GPU
++// may still read it.
++class DrmExternalTextureHandles final : public QVideoFrameTexturesHandles
++{
++public:
++    DrmExternalTextureHandles(QRhi &rhi, GlTextureHandle texture, EGLImageHandle image,
++                              AVFrameUPtr frame, std::shared_ptr<void> parentKeepAlive)
++        : m_parentKeepAlive(std::move(parentKeepAlive)),
++          m_rhi(rhi),
++          m_frame(std::move(frame)),
++          m_image(std::move(image)),
++          m_texture(std::move(texture))
++    {
++    }
++
++    ~DrmExternalTextureHandles() override
++    {
++        // the members are destroyed with the GL context current
++        m_rhi.makeThreadLocalNativeContextCurrent();
++    }
++
++    quint64 textureHandle(QRhi &, int plane) override { return plane == 0 ? m_texture.get() : 0; }
++
++private:
++    const std::shared_ptr<void> m_parentKeepAlive;
++    QRhi &m_rhi;
++    // declaration order = reverse destruction order: texture, then image, then the frame
++    AVFrameUPtr m_frame;
++    EGLImageHandle m_image;
++    GlTextureHandle m_texture;
++};
++
++} // namespace
++
++bool DRMTextureConverter::isEnabled()
++{
++    static const bool enabled = qEnvironmentVariableIntValue("QT_FFMPEG_DISABLE_DRM_ZEROCOPY") == 0;
++    return enabled;
++}
++
++bool DRMTextureConverter::supportsFrame(const AVFrame &frame)
++{
++    if (importBroken.load(std::memory_order_relaxed))
++        return false;
++
++    const AVDRMFrameDescriptor *desc = descriptorOf(frame);
++    if (!desc || desc->nb_layers != 1 || desc->nb_objects < 1)
++        return false;
++
++    const AVDRMLayerDescriptor &layer = desc->layers[0];
++    if (!isSupportedFourcc(layer.format) || layer.nb_planes < 2 || layer.nb_planes > 3)
++        return false;
++
++    for (int i = 0; i < layer.nb_planes; ++i) {
++        const int objectIndex = layer.planes[i].object_index;
++        if (objectIndex < 0 || objectIndex >= desc->nb_objects)
++            return false;
++        const uint64_t modifier = desc->objects[objectIndex].format_modifier;
++        if (modifier != DrmFormatModLinear && modifier != DrmFormatModInvalid)
++            return false;
++    }
++    return true;
++}
++
++std::shared_ptr<DRMTextureConverter> DRMTextureConverter::create(QRhi *rhi)
++{
++    auto ret = std::shared_ptr<DRMTextureConverter>(new DRMTextureConverter(rhi));
++    return ret->rhi ? ret : nullptr;
++}
++
++DRMTextureConverter::DRMTextureConverter(QRhi *rhi)
++    : TextureConverterBackend(nullptr), eglContext(rhi)
++{
++    qCDebug(qLHWAccelDRM) << ">>>> Creating DRM PRIME zero-copy converter";
++
++    if (!eglContext.isValid())
++        return;
++
++    // an external texture needs both extensions
++    const char *eglExtensions = eglQueryString(eglContext.eglDisplay(), EGL_EXTENSIONS);
++    if (!eglExtensions || !strstr(eglExtensions, "EGL_EXT_image_dma_buf_import")) {
++        qCDebug(qLHWAccelDRM) << "    no EGL_EXT_image_dma_buf_import";
++        return;
++    }
++    rhi->makeThreadLocalNativeContextCurrent();
++    if (!eglContext.glContext()->hasExtension("GL_OES_EGL_image_external")) {
++        qCDebug(qLHWAccelDRM) << "    no GL_OES_EGL_image_external";
++        return;
++    }
++
++    this->rhi = rhi;
++}
++
++DRMTextureConverter::~DRMTextureConverter() = default;
++
++QVideoFrameTexturesHandlesUPtr
++DRMTextureConverter::createTextureHandles(AVFrame *frame, QVideoFrameTexturesHandlesUPtr)
++{
++    if (!supportsFrame(*frame)) {
++        qCDebug(qLHWAccelDRM) << "frame cannot be imported as an external texture";
++        return nullptr;
++    }
++
++    const AVDRMFrameDescriptor *desc = descriptorOf(*frame);
++    const AVDRMLayerDescriptor &layer = desc->layers[0];
++
++    static constexpr EGLint fdAttr[] = { EGL_DMA_BUF_PLANE0_FD_EXT, EGL_DMA_BUF_PLANE1_FD_EXT,
++                                         EGL_DMA_BUF_PLANE2_FD_EXT };
++    static constexpr EGLint offsetAttr[] = { EGL_DMA_BUF_PLANE0_OFFSET_EXT,
++                                             EGL_DMA_BUF_PLANE1_OFFSET_EXT,
++                                             EGL_DMA_BUF_PLANE2_OFFSET_EXT };
++    static constexpr EGLint pitchAttr[] = { EGL_DMA_BUF_PLANE0_PITCH_EXT,
++                                            EGL_DMA_BUF_PLANE1_PITCH_EXT,
++                                            EGL_DMA_BUF_PLANE2_PITCH_EXT };
++
++    EGLAttrib attr[32];
++    int n = 0;
++    attr[n++] = EGL_WIDTH;
++    attr[n++] = frame->width;
++    attr[n++] = EGL_HEIGHT;
++    attr[n++] = frame->height;
++    attr[n++] = EGL_LINUX_DRM_FOURCC_EXT;
++    attr[n++] = layer.format;
++    for (int i = 0; i < layer.nb_planes; ++i) {
++        attr[n++] = fdAttr[i];
++        attr[n++] = desc->objects[layer.planes[i].object_index].fd;
++        attr[n++] = offsetAttr[i];
++        attr[n++] = EGLAttrib(layer.planes[i].offset);
++        attr[n++] = pitchAttr[i];
++        attr[n++] = EGLAttrib(layer.planes[i].pitch);
++    }
++
++    // the driver does the YUV to RGB conversion: pass what the stream says, else the usual
++    // choice by size
++    EGLint colorSpace = EGL_ITU_REC709_EXT;
++    switch (frame->colorspace) {
++    case AVCOL_SPC_BT470BG:
++    case AVCOL_SPC_SMPTE170M:
++        colorSpace = EGL_ITU_REC601_EXT;
++        break;
++    case AVCOL_SPC_BT2020_NCL:
++    case AVCOL_SPC_BT2020_CL:
++        colorSpace = EGL_ITU_REC2020_EXT;
++        break;
++    case AVCOL_SPC_BT709:
++        break;
++    default:
++        if (frame->height < 720)
++            colorSpace = EGL_ITU_REC601_EXT;
++        break;
++    }
++    attr[n++] = EGL_YUV_COLOR_SPACE_HINT_EXT;
++    attr[n++] = colorSpace;
++    attr[n++] = EGL_SAMPLE_RANGE_HINT_EXT;
++    attr[n++] = frame->color_range == AVCOL_RANGE_JPEG ? EGL_YUV_FULL_RANGE_EXT
++                                                       : EGL_YUV_NARROW_RANGE_EXT;
++    attr[n++] = EGL_NONE;
++    Q_ASSERT(n <= int(std::size(attr)));
++
++    QRhi &rhiRef = *rhi;
++    rhiRef.makeThreadLocalNativeContextCurrent();
++    QOpenGLContext *glContext = eglContext.glContext();
++    QOpenGLFunctions functions(glContext);
++    const QEglImageFunctions &eglFunctions = QEglImageFunctions::instance();
++
++    EGLImageHandle image = eglFunctions.eglCreateImage(eglContext.eglDisplay(), EGL_NO_CONTEXT,
++                                                       EGL_LINUX_DMA_BUF_EXT, nullptr,
++                                                       QSpan<const EGLAttrib>(attr, n));
++    if (!image) {
++        qWarning() << "DRM PRIME import: eglCreateImage failed with" << EGLError(eglGetError())
++                   << ", using the copying path";
++        importBroken = true;
++        return nullptr;
++    }
++
++    GLuint rawTexture = 0;
++    functions.glGenTextures(1, &rawTexture);
++    GlTextureHandle texture(rawTexture, GlTextureDeleter(glContext));
++    functions.glBindTexture(GL_TEXTURE_EXTERNAL_OES, texture.get());
++    functions.glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    functions.glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    functions.glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    functions.glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    eglFunctions.glEGLImageTargetTexture2DOES(GL_TEXTURE_EXTERNAL_OES, image.get());
++    const GLError glError = GLError(glGetError());
++    functions.glBindTexture(GL_TEXTURE_EXTERNAL_OES, 0);
++    if (glError != GLError::NoError) {
++        qWarning() << "DRM PRIME import: glEGLImageTargetTexture2DOES failed with" << glError
++                   << ", using the copying path";
++        importBroken = true;
++        return nullptr;
++    }
++
++    // keeps the decoder buffer out of the V4L2 queue while the texture exists
++    AVFrameUPtr keepAlive(av_frame_clone(frame));
++    if (!keepAlive)
++        return nullptr;
++
++    return std::make_unique<DrmExternalTextureHandles>(rhiRef, std::move(texture),
++                                                       std::move(image), std::move(keepAlive),
++                                                       shared_from_this());
++}
++
++} // namespace QFFmpeg
++
++QT_END_NAMESPACE
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpeghwaccel_drm_p.h b/src/plugins/multimedia/ffmpeg/qffmpeghwaccel_drm_p.h
+new file mode 100644
+index 0000000..9d7b601
+--- /dev/null
++++ b/src/plugins/multimedia/ffmpeg/qffmpeghwaccel_drm_p.h
+@@ -0,0 +1,66 @@
++// Copyright (C) 2026 The Qt Company Ltd.
++// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++#ifndef QFFMPEGHWACCEL_DRM_P_H
++#define QFFMPEGHWACCEL_DRM_P_H
++
++//
++//  W A R N I N G
++//  -------------
++//
++// This file is not part of the Qt API.  It exists purely as an
++// implementation detail.  This header file may change from version to
++// version without notice, or even be removed.
++//
++// We mean it.
++//
++
++#include <QtFFmpegMediaPluginImpl/private/qffmpegtextureconverter_p.h>
++
++#include <QtMultimedia/private/qdmabuftextureimporter_p.h>
++
++static_assert(QT_CONFIG(linux_dmabuf));
++
++QT_BEGIN_NAMESPACE
++
++class QRhi;
++
++namespace QFFmpeg {
++
++using QtMultimediaPrivate::DmaBufEglContext;
++
++/**
++ * @brief Zero-copy display of AV_PIX_FMT_DRM_PRIME frames (V4L2 stateful decoders, for example
++ *        the Raspberry Pi h264_v4l2m2m): the frame's dma-buf planes are imported as ONE EGLImage
++ *        that is sampled as GL_TEXTURE_EXTERNAL_OES (the driver converts YUV to RGB). Drivers
++ *        without single-channel texture formats (VC4) cannot sample the planes separately.
++ *        The video frame format is Format_SamplerExternalOES.
++ */
++class DRMTextureConverter : public TextureConverterBackend
++{
++public:
++    static std::shared_ptr<DRMTextureConverter> create(QRhi *rhi);
++
++    ~DRMTextureConverter() override;
++
++    QVideoFrameTexturesHandlesUPtr
++    createTextureHandles(AVFrame *frame, QVideoFrameTexturesHandlesUPtr oldHandles) override;
++
++    // Selecting DRM_PRIME in get_format is allowed (QT_FFMPEG_DISABLE_DRM_ZEROCOPY unset).
++    static bool isEnabled();
++
++    // Whether the frame can be imported as one external texture: linear single layer in a
++    // format the drivers accept, and no import failure was seen in this process.
++    static bool supportsFrame(const AVFrame &frame);
++
++    DmaBufEglContext eglContext;
++
++protected:
++    explicit DRMTextureConverter(QRhi *rhi);
++};
++
++} // namespace QFFmpeg
++
++QT_END_NAMESPACE
++
++#endif
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpegtextureconverter.cpp b/src/plugins/multimedia/ffmpeg/qffmpegtextureconverter.cpp
+index 0e5b48d..eb2bc1e 100644
+--- a/src/plugins/multimedia/ffmpeg/qffmpegtextureconverter.cpp
++++ b/src/plugins/multimedia/ffmpeg/qffmpegtextureconverter.cpp
+@@ -13,6 +13,10 @@
+ #  include <QtFFmpegMediaPluginImpl/private/qffmpeghwaccel_vaapi_p.h>
+ #endif
+ 
++#if QT_CONFIG(linux_dmabuf)
++#  include <QtFFmpegMediaPluginImpl/private/qffmpeghwaccel_drm_p.h>
++#endif
++
+ #ifdef Q_OS_DARWIN
+ #  include <QtFFmpegMediaPluginImpl/private/qffmpeghwaccel_videotoolbox_p.h>
+ #endif
+@@ -47,6 +51,12 @@ void applyConverterTypeByPixelFormat(AVPixelFormat fmt, const QRhi &rhi,
+         handler(ConverterTypeIdentity<VAAPITextureConverter>{});
+         break;
+ #endif
++#if QT_CONFIG(linux_dmabuf)
++    case AV_PIX_FMT_DRM_PRIME:
++        if (rhi.backend() == QRhi::OpenGLES2)
++            handler(ConverterTypeIdentity<DRMTextureConverter>{});
++        break;
++#endif
+ #ifdef Q_OS_DARWIN
+     case AV_PIX_FMT_VIDEOTOOLBOX:
+         handler(ConverterTypeIdentity<VideoToolBoxTextureConverter>{});
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpegvideobuffer.cpp b/src/plugins/multimedia/ffmpeg/qffmpegvideobuffer.cpp
+index 4722e71..c8c8e8c 100644
+--- a/src/plugins/multimedia/ffmpeg/qffmpegvideobuffer.cpp
++++ b/src/plugins/multimedia/ffmpeg/qffmpegvideobuffer.cpp
+@@ -29,15 +29,20 @@ static bool isFrameFlipped(const AVFrame& frame) {
+     return false;
+ }
+ 
+-QFFmpegVideoBuffer::QFFmpegVideoBuffer(AVFrameUPtr frame, AVRational pixelAspectRatio)
++QFFmpegVideoBuffer::QFFmpegVideoBuffer(AVFrameUPtr frame, AVRational pixelAspectRatio,
++                                       bool externalTexture)
+     : QHwVideoBuffer(QVideoFrame::NoHandle),
+       m_frame(frame.get()),
+       m_size(qCalculateFrameSize({ frame->width, frame->height },
+-                                 { pixelAspectRatio.num, pixelAspectRatio.den }))
++                                 { pixelAspectRatio.num, pixelAspectRatio.den })),
++      m_externalTexture(externalTexture && frame->hw_frames_ctx
++                        && frame->format == AV_PIX_FMT_DRM_PRIME)
+ {
+     if (frame->hw_frames_ctx) {
+         m_hwFrame = std::move(frame);
+-        m_pixelFormat = toQtPixelFormat(HWAccel::format(m_hwFrame.get()));
++        m_pixelFormat = m_externalTexture
++                ? QVideoFrameFormat::Format_SamplerExternalOES
++                : toQtPixelFormat(HWAccel::format(m_hwFrame.get()));
+         return;
+     }
+ 
+@@ -88,6 +93,12 @@ void QFFmpegVideoBuffer::initTextureConverter(QRhi &rhi)
+     if (!m_hwFrame)
+         return;
+ 
++    // DRM PRIME frames go through the converter only as external textures
++    if (m_hwFrame->format == AV_PIX_FMT_DRM_PRIME && !m_externalTexture) {
++        m_type = QVideoFrame::NoHandle;
++        return;
++    }
++
+     // don't use the result reference here
+     ensureTextureConverter(rhi);
+ 
+@@ -162,6 +173,10 @@ float QFFmpegVideoBuffer::maxNits()
+ 
+ QAbstractVideoBuffer::MapData QFFmpegVideoBuffer::map(QVideoFrame::MapMode mode)
+ {
++    // an external texture frame is GPU-only: its format has no CPU plane layout
++    if (m_externalTexture)
++        return {};
++
+     if (!m_swFrame) {
+         Q_ASSERT(m_hwFrame && m_hwFrame->hw_frames_ctx);
+         m_swFrame = makeAVFrame();
+@@ -218,6 +233,9 @@ QVideoFrameTexturesUPtr QFFmpegVideoBuffer::createTexturesFromHwFrame(QRhi &rhi,
+     if (!m_hwFrame)
+         return {};
+ 
++    if (m_hwFrame->format == AV_PIX_FMT_DRM_PRIME && !m_externalTexture)
++        return {};
++
+     // QTBUG-132200:
+     // We aim to set initTextureConverterForAnyRhi=true for as much platforms as we can,
+     // and remove the check after all platforms work fine on CI. If the flag is enabled,
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpegvideobuffer_p.h b/src/plugins/multimedia/ffmpeg/qffmpegvideobuffer_p.h
+index ae866e6..5c095ce 100644
+--- a/src/plugins/multimedia/ffmpeg/qffmpegvideobuffer_p.h
++++ b/src/plugins/multimedia/ffmpeg/qffmpegvideobuffer_p.h
+@@ -28,7 +28,10 @@ class QFFmpegVideoBuffer : public QHwVideoBuffer
+ public:
+     using AVFrameUPtr = QFFmpeg::AVFrameUPtr;
+ 
+-    QFFmpegVideoBuffer(AVFrameUPtr frame, AVRational pixelAspectRatio = { 1, 1 });
++    // externalTexture: the hw frame is a DRM PRIME frame shown as one external texture
++    // (Format_SamplerExternalOES, see qffmpeghwaccel_drm_p.h)
++    QFFmpegVideoBuffer(AVFrameUPtr frame, AVRational pixelAspectRatio = { 1, 1 },
++                       bool externalTexture = false);
+     ~QFFmpegVideoBuffer() override;
+ 
+     MapData map(QVideoFrame::MapMode mode) override;
+@@ -69,6 +72,7 @@ private:
+     AVFrameUPtr m_swFrame;
+     QSize m_size;
+     QVideoFrame::MapMode m_mode = QVideoFrame::NotMapped;
++    bool m_externalTexture = false;
+ };
+ 
+ QT_END_NAMESPACE
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpegvideosink.cpp b/src/plugins/multimedia/ffmpeg/qffmpegvideosink.cpp
+index 0c1ade6..6f333fe 100644
+--- a/src/plugins/multimedia/ffmpeg/qffmpegvideosink.cpp
++++ b/src/plugins/multimedia/ffmpeg/qffmpegvideosink.cpp
+@@ -3,6 +3,7 @@
+ #include <qffmpegvideosink_p.h>
+ #include <qffmpegvideobuffer_p.h>
+ #include <private/qvideoframe_p.h>
++#include <rhi/qrhi.h>
+ 
+ QT_BEGIN_NAMESPACE
+ 
+@@ -23,6 +24,12 @@ void QFFmpegVideoSink::setRhi(QRhi *rhi)
+     Q_EMIT rhiChanged();
+ }
+ 
++bool QFFmpegVideoSink::hasOpenGLESRhi() const
++{
++    QMutexLocker guard{ &m_rhiMutex };
++    return m_rhi && m_rhi->backend() == QRhi::OpenGLES2;
++}
++
+ void QFFmpegVideoSink::onVideoFrameChanged(const QVideoFrame &frame)
+ {
+     QMutexLocker guard { &m_rhiMutex };
+diff --git a/src/plugins/multimedia/ffmpeg/qffmpegvideosink_p.h b/src/plugins/multimedia/ffmpeg/qffmpegvideosink_p.h
+index b4b206a..8e5b03b 100644
+--- a/src/plugins/multimedia/ffmpeg/qffmpegvideosink_p.h
++++ b/src/plugins/multimedia/ffmpeg/qffmpegvideosink_p.h
+@@ -32,11 +32,14 @@ public:
+     QFFmpegVideoSink(QVideoSink *sink);
+     void setRhi(QRhi *rhi) override;
+ 
++    // Whether the sink renders through an OpenGL ES QRhi (thread-safe).
++    bool hasOpenGLESRhi() const;
++
+ protected:
+     void onVideoFrameChanged(const QVideoFrame &frame) override;
+ 
+ private:
+-    QMutex m_rhiMutex;
++    mutable QMutex m_rhiMutex;
+     QRhi *m_rhi = nullptr;
+ };
+ 
