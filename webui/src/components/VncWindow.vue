@@ -109,6 +109,10 @@ async function connect() {
   const params = new URLSearchParams()
   if (output.value) params.set('output', output.value)
   if (control.value) params.set('control', '1')
+  // noVNC is loaded before the websocket exists: the server speaks first, and what arrives before noVNC listens is lost
+  // (a slow phone loading the chunk stayed on "Connecting" for good)
+  const {default: RFB} = await import('@novnc/novnc')
+  if (mine !== generation) return
   // A one-time token (needs the session) is the first frame of the websocket, as for the terminal
   let token
   try {
@@ -129,8 +133,6 @@ async function connect() {
     if (mine !== generation) return
     end(e.reason || 'The connection was lost')
   })
-  const {default: RFB} = await import('@novnc/novnc')
-  if (mine !== generation) return
   rfb = new RFB(host.value, ws, {})
   rfb.scaleViewport = true
   rfb.resizeSession = false

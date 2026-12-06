@@ -1,6 +1,20 @@
 <template>
   <FloatingWindow v-model="open" :title="title" icon="mdi-console" :width="760" :height="460">
-    <div ref="host" class="terminal-host"></div>
+    <!-- the button must not take the focus: the tap would blur the terminal before the click reads whether the keyboard is open -->
+    <template v-if="coarse" #titlebar>
+      <button type="button" class="term-btn" :class="{on: keyboardOpen}" :title="keyboardOpen ? 'Hide keyboard' : 'Show keyboard'"
+              @pointerdown.prevent @mousedown.prevent @click="toggleKeyboard">
+        <v-icon>{{ keyboardOpen ? 'mdi-keyboard-off-outline' : 'mdi-keyboard-outline' }}</v-icon>
+      </button>
+    </template>
+    <div class="terminal-body">
+      <div ref="host" class="terminal-host"></div>
+      <div v-if="coarse && keyboardOpen" class="term-keys">
+        <!-- pointerdown is cancelled: a tap on these keys must not take the focus (and the keyboard) away from the terminal -->
+        <button v-for="k in KEYS" :key="k.label" type="button" :class="{on: k.ctrl && ctrl}" :aria-label="k.name"
+                @pointerdown.prevent="pressKey(k)">{{ k.label }}</button>
+      </div>
+    </div>
   </FloatingWindow>
 </template>
 
@@ -11,6 +25,7 @@
  * exists only while the window is open.
  */
 import {nextTick, onBeforeUnmount, ref, watch} from 'vue'
+import {ctrlChar} from '@/utils/windowGeometry'
 import {Terminal} from '@xterm/xterm'
 import {FitAddon} from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -28,6 +43,35 @@ let observer = null
 
 const encoder = new TextEncoder()
 
+// A phone or tablet (touch is the main pointer): the terminal does not take the focus when it opens, because that would
+// raise the on-screen keyboard at once; a tap on it (or the keyboard button of the title bar) does.
+const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
+const keyboardOpen = ref(false)
+const ctrl = ref(false)
+const KEYS = [
+  {label: 'Esc', name: 'Escape', send: '\x1b'},
+  {label: 'Tab', name: 'Tab', send: '\t'},
+  {label: 'Ctrl', name: 'Control', ctrl: true},
+  {label: '←', name: 'Left', send: '\x1b[D'},
+  {label: '↑', name: 'Up', send: '\x1b[A'},
+  {label: '↓', name: 'Down', send: '\x1b[B'},
+  {label: '→', name: 'Right', send: '\x1b[C'},
+]
+
+function toggleKeyboard() {
+  if (!term) return
+  if (keyboardOpen.value) term.textarea?.blur()
+  else term.focus()
+}
+function pressKey(k) {
+  if (k.ctrl) { ctrl.value = !ctrl.value; return }
+  send(k.send)
+}
+function send(data) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(encoder.encode(data))
+}
+const onFocusChange = () => { keyboardOpen.value = !!term?.textarea && document.activeElement === term.textarea }
+
 function sendSize() {
   if (socket?.readyState === WebSocket.OPEN && term) {
     socket.send(JSON.stringify({resize: [term.cols, term.rows]}))
@@ -40,6 +84,8 @@ async function connect() {
   fit = new FitAddon()
   term.loadAddon(fit)
   term.open(host.value)
+  term.textarea.addEventListener('focus', onFocusChange)
+  term.textarea.addEventListener('blur', onFocusChange)
   term.onTitleChange(t => { title.value = t || 'Terminal' })
   title.value = 'Terminal'
   fit.fit()
@@ -57,7 +103,7 @@ async function connect() {
 
   socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/terminal`)
   socket.binaryType = 'arraybuffer'
-  socket.onopen = () => { socket.send(JSON.stringify({token})); sendSize(); term.focus() }
+  socket.onopen = () => { socket.send(JSON.stringify({token})); sendSize(); if (!coarse) term.focus() }
   socket.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data))
   socket.onclose = (e) => {
     // The shell ended (logout, Ctrl+D, exit): there is nothing left to show, the window goes with it
@@ -67,7 +113,11 @@ async function connect() {
     }
     term?.write(`\r\n\x1b[2m[connection closed${e.reason ? ': ' + e.reason : ''}]\x1b[0m\r\n`)
   }
-  term.onData(data => { if (socket.readyState === WebSocket.OPEN) socket.send(encoder.encode(data)) })
+  term.onData(data => {
+    // Ctrl of the extra-keys row applies to the next key typed
+    if (ctrl.value) { ctrl.value = false; data = ctrlChar(data) }
+    send(data)
+  })
   term.onResize(sendSize)
 
   // The window can be resized by the user: refit the terminal to it
@@ -87,6 +137,8 @@ function disconnect() {
   socket = null
   term?.dispose()
   term = null
+  keyboardOpen.value = false
+  ctrl.value = false
 }
 
 watch(open, async (isOpen) => {
@@ -102,11 +154,52 @@ onBeforeUnmount(disconnect)
 </script>
 
 <style scoped>
-.terminal-host {
+.terminal-body {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100%;
+  background: #000;
+}
+.terminal-host {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
   background: #000;
   padding: 4px;
   box-sizing: border-box;
 }
+.term-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.term-btn .v-icon { font-size: 16px !important; width: 16px; height: 16px; }
+.term-btn.on { background: rgba(var(--v-theme-on-surface), 0.12); }
+.term-keys {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #1c1c1c;
+}
+.term-keys button {
+  flex: 1;
+  height: 36px;
+  border: 0;
+  border-radius: 4px;
+  background: #3a3a3a;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+.term-keys button.on { background: rgb(var(--v-theme-primary)); }
 </style>

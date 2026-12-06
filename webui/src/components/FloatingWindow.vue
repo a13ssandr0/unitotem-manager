@@ -23,7 +23,7 @@
       <div class="floating-body">
         <slot></slot>
       </div>
-      <template v-if="!maximized">
+      <template v-if="!maximized && !compact">
         <div v-for="dir in HANDLES" :key="dir" class="resize-handle" :class="'resize-' + dir" :data-dir="dir"
              @pointerdown.stop.prevent="startResize($event, dir)"></div>
       </template>
@@ -37,8 +37,9 @@
  * its title bar, resized from any edge or corner, maximised, minimised to the taskbar and closed. Several can be open at once and the
  * one clicked comes to the front. It is the building block of the desktop-style interface (see TODO.md, unitotem repository).
  */
-import {computed, onBeforeUnmount, ref, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue'
 import {newWindowId, windows} from '@/windows'
+import {isCompact, MIN_H, MIN_W, usableArea, windowRect} from '@/utils/windowGeometry'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -62,13 +63,18 @@ const h = ref(props.height)
 
 const maximized = ref(false)
 let restoreTo = null
+// The part of the page the window may use: the visual viewport below the app bar and above the taskbar. The soft
+// keyboard and a pinch zoom shrink the visual viewport, so the window follows them and stays fully visible.
 const area = ref({x: 0, y: 0, w: innerWidth, h: innerHeight})
+const compact = computed(() => isCompact(area.value))
 
-// Maximised means filling the page below the app bar, so the navigation stays reachable
 function measureArea() {
-  const top = document.querySelector('.v-app-bar')?.getBoundingClientRect().bottom ?? 0
-  area.value = {x: 0, y: top, w: innerWidth, h: innerHeight - top}
+  const vv = window.visualViewport ?? {offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight}
+  const bar = document.querySelector('.v-app-bar')?.getBoundingClientRect().bottom ?? 0
+  const taskbar = document.querySelector('.window-taskbar')?.getBoundingClientRect().top ?? null
+  area.value = usableArea(vv, bar, taskbar)
 }
+measureArea()
 
 function toggleMaximized() {
   if (maximized.value) {
@@ -82,21 +88,16 @@ function toggleMaximized() {
   raise()
 }
 
-const style = computed(() => maximized.value ? {
-  left: area.value.x + 'px', top: area.value.y + 'px', zIndex: z.value,
-  width: area.value.w + 'px', height: area.value.h + 'px',
-} : {
-  left: x.value + 'px', top: y.value + 'px', zIndex: z.value,
-  width: w.value + 'px', height: h.value + 'px',
+// Maximised and compact windows are derived from the area; the others keep the user's own rectangle, cut to the area
+const style = computed(() => {
+  const r = windowRect({maximized: maximized.value, compact: compact.value, x: x.value, y: y.value, w: w.value, h: h.value}, area.value)
+  return {left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', zIndex: z.value}
 })
 
-window.addEventListener('resize', onPageResize)
-function onPageResize() {
-  if (maximized.value) measureArea()
-}
+window.addEventListener('resize', measureArea)
+window.visualViewport?.addEventListener('resize', measureArea)
+window.visualViewport?.addEventListener('scroll', measureArea)
 
-const MIN_W = 280
-const MIN_H = 120
 const HANDLES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 
 // Registered with the taskbar while open. Minimising hides the window (it keeps its size and its content, a terminal
@@ -115,7 +116,9 @@ function minimize() {
 
 watch(() => props.modelValue, (open) => {
   if (open) {
+    measureArea()
     windows[id] = {title: props.title, icon: props.icon, minimized: false, z: z.value, raise}
+    nextTick(measureArea)        // the taskbar appears with the first window
   } else {
     delete windows[id]
   }
@@ -151,7 +154,7 @@ function stopResize() {
 
 let drag = null
 function startDrag(e) {
-  if (e.target.closest('button') || maximized.value) return
+  if (e.target.closest('button') || maximized.value || compact.value) return
   raise()
   drag = {dx: e.clientX - x.value, dy: e.clientY - y.value}
   window.addEventListener('pointermove', onDrag)
@@ -171,7 +174,9 @@ onBeforeUnmount(() => {
   delete windows[id]
   stopDrag()
   stopResize()
-  window.removeEventListener('resize', onPageResize)
+  window.removeEventListener('resize', measureArea)
+  window.visualViewport?.removeEventListener('resize', measureArea)
+  window.visualViewport?.removeEventListener('scroll', measureArea)
 })
 </script>
 
