@@ -1113,9 +1113,9 @@ const onDraggableUpdate = (event) => {
   background-color: rgba(41, 98, 255, 0.15);
 }
 
+/* inset bars, not borders: a border would push the content of the playing row 4 px inward on both sides */
 .active-item {
-  border-left: 4px solid rgb(41, 98, 255);
-  border-right: 4px solid rgb(41, 98, 255);
+  box-shadow: inset 4px 0 0 rgb(41, 98, 255), inset -4px 0 0 rgb(41, 98, 255);
 }
 
 .truncate-text {
