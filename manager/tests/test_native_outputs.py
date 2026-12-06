@@ -232,3 +232,12 @@ def test_es_context_choice():
     assert platform.wants_gles({'UNITOTEM_GLES': '1'}, vc4=False)
     assert not platform.wants_gles({'UNITOTEM_GLES': '0'}, vc4=True)
     assert platform.wants_gles({'UNITOTEM_GLES': 'maybe'}, vc4=True)
+
+
+def test_zero_copy_video_is_limited_to_the_vc4():
+    from unitotem_viewer.native import platform as plat
+    env = {}
+    assert plat.limit_zero_copy(env, vc4=True) is False and env == {}
+    assert plat.limit_zero_copy(env, vc4=False) is True and env['QT_FFMPEG_DISABLE_DRM_ZEROCOPY'] == '1'
+    assert plat.limit_zero_copy({'QT_FFMPEG_DISABLE_DRM_ZEROCOPY': '0'}, vc4=False) is False   # the environment decides
+    assert plat.limit_zero_copy({'QT_FFMPEG_DISABLE_DRM_ZEROCOPY': '1'}, vc4=True) is True

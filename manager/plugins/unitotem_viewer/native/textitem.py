@@ -12,9 +12,10 @@ Registered for QML as `UniTotem.Native 1.0`: `import UniTotem.Native 1.0`, then 
 Blur is not done here: a MultiEffect over the item does it.
 """
 import math
+import os
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QRectF, Qt, Signal, Slot
+from PySide6.QtCore import Property, QObject, QPointF, QRectF, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetricsF, QImage, QPainter, QPainterPath, QTransform
 from PySide6.QtQml import QmlElement
 from PySide6.QtQuick import QQuickPaintedItem
@@ -26,7 +27,23 @@ OUTLINE_SIZE = 256          # pixel size the outline is built at (a large intege
 MIN_SIZE = 0.5              # pixel size limits: the item never gets an absurd raster
 MAX_SIZE = 4096.0
 MAX_TEXT = 4096             # characters; anything longer is cut
+SMALL_PX = 24.0             # below this size text is drawn as hinted glyphs at a whole pixel size (crisp stems), not as outlines
 _registered: dict = {}      # font file -> family name
+
+# FreeType 2.7+ runs TrueType hinting with interpreter v40, which leaves vertical stems unhinted (a 1.2 px stem straddles two
+# pixel columns). v35 hints both axes, so stems of small text land on whole pixels. FreeType reads the variable once, when Qt
+# first loads a font; it is set at import and removed after the first hinted layout so child processes (QtWebEngine) do not inherit it.
+_FT_SET_BY_US = 'FREETYPE_PROPERTIES' not in os.environ
+if _FT_SET_BY_US:
+    os.environ['FREETYPE_PROPERTIES'] = 'truetype:interpreter-version=35'
+
+
+def release_freetype_env():
+    """Removes FREETYPE_PROPERTIES again when this module set it (FreeType has read it by the first font engine)."""
+    global _FT_SET_BY_US
+    if _FT_SET_BY_US:
+        os.environ.pop('FREETYPE_PROPERTIES', None)
+        _FT_SET_BY_US = False
 
 
 def register_font(path: str) -> str:
@@ -46,6 +63,31 @@ def round_half_up(value: float) -> int:
 def line_baseline(top: float, line_height: float, ascent: int, descent: int) -> int:
     """Blink's baseline of a line box: whole-pixel ascent and descent, floored half-leading, rounded to a whole pixel."""
     return round_half_up(top + math.floor((line_height - (ascent + descent)) / 2) + ascent)
+
+
+def is_small(size: float, shadow: float = 0.0) -> bool:
+    """Whether a text of this pixel size is drawn as hinted glyphs (a shadow copy always uses the outline)."""
+    return size < SMALL_PX and shadow <= 0
+
+
+def whole_size(size: float) -> int:
+    """The whole pixel size hinted text uses for a fractional size."""
+    return max(1, round_half_up(size))
+
+
+def hinted_font(family: str, bold: bool, size: float, spacing: float = 0.0) -> QFont:
+    """The font of hinted text: whole pixel size, full hinting, kerning; `spacing` in pixels at `size`."""
+    px = whole_size(size)
+    font = QFont(family)
+    font.setPixelSize(px)
+    font.setBold(bold)
+    if bold:
+        font.setVariableAxis(QFont.Tag('wght'), 700.0)
+    font.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+    font.setKerning(True)
+    if spacing:
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, spacing * px / size)
+    return font
 
 
 class _Outline:
@@ -128,6 +170,7 @@ class VectorText(QQuickPaintedItem):
         self._ascent = 0
         self._descent = 0
         self._outline = None
+        self._hinted = False
         self.setAntialiasing(True)
         self._relayout()
 
@@ -300,8 +343,13 @@ class VectorText(QQuickPaintedItem):
     def _relayout(self):
         outline = _outline(self._family, self._bold, self._text, self._spacing / self._size)
         self._outline = outline
-        k = self._size
-        advance = outline.advance * k
+        self._hinted = is_small(self._size, self._shadow)
+        k = whole_size(self._size) if self._hinted else self._size
+        if self._hinted:
+            advance = QFontMetricsF(hinted_font(self._family, self._bold, self._size, self._spacing)).horizontalAdvance(self._text)
+            release_freetype_env()
+        else:
+            advance = outline.advance * k
         ascent = round_half_up(outline.ascent * k)
         descent = round_half_up(outline.descent * k)
         bounds = outline.path.boundingRect()
@@ -311,8 +359,11 @@ class VectorText(QQuickPaintedItem):
         below = pad + (max(descent, math.ceil(bounds.bottom() * k / OUTLINE_SIZE)) if bounds.isValid() else descent)
         frac = 0.0
         if math.isfinite(self._text_x):
-            frac = self._text_x - math.floor(self._text_x)
-            self.setX(math.floor(self._text_x) - pad)
+            if self._hinted:                    # glyphs sit on whole pixels
+                self.setX(round_half_up(self._text_x) - pad)
+            else:
+                frac = self._text_x - math.floor(self._text_x)
+                self.setX(math.floor(self._text_x) - pad)
         self._frac_x = frac
         width = math.ceil(advance + frac + 2) + 2 * pad
         if (advance, ascent, descent) != (self._advance, self._ascent, self._descent):
@@ -334,6 +385,12 @@ class VectorText(QQuickPaintedItem):
     def paint(self, painter: QPainter):
         outline = self._outline
         if outline is None or not self._text:
+            return
+        if self._hinted:
+            painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+            painter.setFont(hinted_font(self._family, self._bold, self._size, self._spacing))
+            painter.setPen(self._color)
+            painter.drawText(QPointF(self._pad, self._base), self._text)
             return
         transform = QTransform()
         transform.translate(self._frac_x + self._pad, self._base)
@@ -449,15 +506,23 @@ class TextMetrics(QObject):
 
     @Slot(str, str, bool, float, result=float)
     def advance(self, text, family, bold, size):
-        return _outline(family, bold, str(text)[:MAX_TEXT], 0.0).advance * min(MAX_SIZE, max(MIN_SIZE, size))
+        size = min(MAX_SIZE, max(MIN_SIZE, size))
+        text = str(text)[:MAX_TEXT]
+        if is_small(size):
+            width = QFontMetricsF(hinted_font(family, bold, size)).horizontalAdvance(text)
+            release_freetype_env()
+            return width
+        return _outline(family, bold, text, 0.0).advance * size
 
     @Slot(str, bool, float, result=int)
     def ascent(self, family, bold, size):
-        return round_half_up(_outline(family, bold, 'x', 0.0).ascent * min(MAX_SIZE, max(MIN_SIZE, size)))
+        size = min(MAX_SIZE, max(MIN_SIZE, size))
+        return round_half_up(_outline(family, bold, 'x', 0.0).ascent * (whole_size(size) if is_small(size) else size))
 
     @Slot(str, bool, float, result=int)
     def descent(self, family, bold, size):
-        return round_half_up(_outline(family, bold, 'x', 0.0).descent * min(MAX_SIZE, max(MIN_SIZE, size)))
+        size = min(MAX_SIZE, max(MIN_SIZE, size))
+        return round_half_up(_outline(family, bold, 'x', 0.0).descent * (whole_size(size) if is_small(size) else size))
 
     @Slot(str, result=str)
     def registerFont(self, path):
@@ -465,4 +530,4 @@ class TextMetrics(QObject):
         return register_font(path[7:] if path.startswith('file://') else path)
 
 
-__all__ = ['VectorText', 'RingItem', 'TextMetrics', 'register_font', 'line_baseline', 'round_half_up']
+__all__ = ['release_freetype_env', 'is_small', 'whole_size', 'hinted_font', 'VectorText', 'RingItem', 'TextMetrics', 'register_font', 'line_baseline', 'round_half_up']

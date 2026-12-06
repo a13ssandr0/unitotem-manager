@@ -29,7 +29,7 @@ from ..boot import stop_boot_splash
 from ..cdp import Cdp, _WINDOW_RE
 from ..language import default_language
 from ..splash import show_splashes
-from . import outputs, pdf, platform, protocol
+from . import outputs, pdf, platform, protocol, textitem
 from .identify import first_boot_extra, system_info
 from .screensaver import ScreensaverController
 from .windows import APP_ID, PRESENT_MS, NativeWindow
@@ -136,6 +136,7 @@ class NativeViewerApp:
 
         platform.configure()
         self.qt_app = QApplication.instance() or QApplication([])
+        textitem.release_freetype_env()      # FreeType has read FREETYPE_PROPERTIES by now: the web engine processes must not inherit it
         self.qt_app.setApplicationName('UniTotem')
         QGuiApplication.setDesktopFileName(APP_ID)
         self.qt_app.setQuitOnLastWindowClosed(False)

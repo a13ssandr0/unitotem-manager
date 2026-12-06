@@ -75,19 +75,22 @@ Item {
   VectorText { objectName: "b"; text: "Hello"; pixelSizeF: 40 }
   VectorText { objectName: "c"; text: "Hello"; pixelSizeF: 19.2; lineTop: 945.6; lineHeight: 28.8 }
   VectorText { objectName: "d"; text: "Hello"; pixelSizeF: 67.2; lineTop: 495.68; lineHeight: 80.64; bold: true }
-  VectorText { objectName: "e"; text: "Hello"; pixelSizeF: 20; textX: 10.75 }
+  VectorText { objectName: "e"; text: "Hello"; pixelSizeF: 30; textX: 10.75 }
   VectorText { objectName: "f"; text: "Hello"; pixelSizeF: 20; letterSpacing: 5 }
   VectorText { objectName: "g"; text: "Hello"; pixelSizeF: 20; baselineY: 100.4 }
   VectorText { objectName: "h"; visible: false; text: "Hello"; pixelSizeF: 1e9 }
   VectorText { objectName: "i"; text: "Hello"; pixelSizeF: 20; shadowBlur: 5 }
   VectorText { objectName: "j"; visible: false; text: "x".repeat(10000); pixelSizeF: 10 }
+  VectorText { objectName: "k"; text: "Hello"; pixelSizeF: 30 }
+  VectorText { objectName: "l"; text: "Hello"; pixelSizeF: 60 }
+  VectorText { objectName: "n"; text: "Hello"; pixelSizeF: 12.8; textX: 12.8; lineTop: 700.4; lineHeight: 19.2 }
   TextMetrics { objectName: "m" }
 }""")
     view, root = show(qml, 400, 300)
     def props(name):
         item = root.findChild(QObject, name)
         return {k: item.property(k) for k in ('advance', 'baselineOffset', 'x', 'y', 'width', 'height', 'ascent', 'descent', 'pixelSizeF', 'text')}
-    out['items'] = {name: props(name) for name in 'abcdefghij'}
+    out['items'] = {name: props(name) for name in 'abcdefghijkln'}
     out['items']['m_advance'] = root.findChild(QObject, 'm').advance('Hello', 'DejaVu Sans', False, 20.0)
 
 elif mode == 'render':
@@ -107,6 +110,20 @@ Item {
     out['red'] = pixel(image, 405, 190)
     out['halo_box'] = ink_box(image, (480, 100, 700, 260), 8)
     out['ring'] = {'top': pixel(image, 150, 255), 'bottom': pixel(image, 150, 345), 'hole': pixel(image, 150, 300), 'left': pixel(image, 105, 300)}
+
+elif mode == 'small':
+    qml = tmp + '/small.qml'
+    open(qml, 'w').write("""
+import QtQuick
+import UniTotem.Native 1.0
+Item {
+  VectorText { text: "i"; pixelSizeF: 12.8; textX: 20.1; baselineY: 50 }
+  VectorText { text: "i"; pixelSizeF: 12.8; textX: 60.9; baselineY: 50 }
+}""")
+    view, root = show(qml, 100, 80)
+    image = grab(view)
+    out['p1'] = [pixel(image, x, 46)[0] for x in range(15, 31)]
+    out['p2'] = [pixel(image, x, 46)[0] for x in range(56, 72)]
 
 elif mode == 'scenes':
     qml = str(sys.argv[4])
@@ -180,16 +197,21 @@ def test_items(tmp_path):
         pytest.skip('DejaVu Sans is not installed')
     items = out['items']
     a, b = items['a'], items['b']
-    assert b['advance'] == pytest.approx(2 * a['advance'], rel=1e-9)            # outlines scale linearly: fractional sizes
+    k, l = items['k'], items['l']
+    assert l['advance'] == pytest.approx(2 * k['advance'], rel=1e-9)            # outlines scale linearly: fractional sizes
+    assert a['advance'] == int(a['advance']) and b['advance'] != int(b['advance'])   # hinted text (20 px) has whole-pixel advances
+    n = items['n']                                                              # 12.8 px: hinted at 13 px, origin and baseline on whole pixels
+    assert n['x'] == 13 and n['ascent'] == round(0.928 * 13) and n['advance'] == int(n['advance'])
+    assert n['y'] == int(n['y']) and n['baselineOffset'] == int(n['baselineOffset'])
     assert out['items']['m_advance'] == pytest.approx(a['advance'], rel=1e-9)   # TextMetrics measures what the item draws
     for item in items.values():
         if isinstance(item, dict):
             assert item['baselineOffset'] == int(item['baselineOffset'])         # the baseline sits on a whole pixel in the item
             assert item['width'] == int(item['width']) and item['height'] == int(item['height'])
-    # Blink: whole-pixel ascent/descent (18, 5 at 19.2 px; 62, 16 at 67.2 px DejaVu), floored half-leading, rounded baseline
+    # Blink: whole-pixel ascent/descent (18, 4 at 19.2 px drawn hinted at 19 px; 62, 16 at 67.2 px DejaVu), floored half-leading, rounded baseline
     c, d = items['c'], items['d']
-    assert (c['ascent'], c['descent']) == (18, 5)
-    assert c['y'] + c['baselineOffset'] == 966
+    assert (c['ascent'], c['descent']) == (18, 4)
+    assert c['y'] + c['baselineOffset'] == 967
     assert (d['ascent'], d['descent']) == (62, 16)
     assert d['y'] + d['baselineOffset'] == 559
     e = items['e']
@@ -217,6 +239,17 @@ def test_render_snaps_baseline_and_ring(tmp_path):
     assert ring['top'][:3] == [255, 255, 255] and ring['left'][:3] == [255, 255, 255]
     assert ring['bottom'][0] == 255 and ring['bottom'][1] == 0x3D and ring['bottom'][2] == 0   # the bottom quarter is the accent
     assert ring['hole'][:3] == [0, 0, 0]
+
+
+def test_small_text_is_hinted_and_independent_of_the_fractional_origin(tmp_path):
+    out, _ = run_child(tmp_path, 'small')
+    if not out['dejavu']:
+        pytest.skip('DejaVu Sans is not installed')
+    assert out['p1'] == out['p2']                    # origins .1 and .9 land on whole pixels: same picture, shifted
+    stem = [v for v in out['p1'] if v >= 250]
+    assert len(stem) == 1                            # one fully lit column: the stem sits on the pixel grid
+    i = out['p1'].index(stem[0])
+    assert out['p1'][i - 1] < 60 and out['p1'][i + 1] < 60
 
 
 # ── CSS timing helpers (Css.js) ──

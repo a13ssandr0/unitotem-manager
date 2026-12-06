@@ -35,9 +35,22 @@ def wants_gles(environ: Optional[dict] = None, vc4: Optional[bool] = None) -> bo
     return is_vc4() if vc4 is None else vc4
 
 
+def limit_zero_copy(environ: Optional[dict] = None, vc4: Optional[bool] = None) -> bool:
+    """The DRM_PRIME zero-copy video path of the Qt Multimedia patches is built for the VC4 (Pi 3); on a V3D GPU (Pi 4) it
+    shows a solid red picture, so it is switched off there unless the environment already decides. True when it is off."""
+    environ = os.environ if environ is None else environ
+    if 'QT_FFMPEG_DISABLE_DRM_ZEROCOPY' in environ:
+        return environ['QT_FFMPEG_DISABLE_DRM_ZEROCOPY'] not in ('', '0')
+    if is_vc4() if vc4 is None else vc4:
+        return False
+    environ['QT_FFMPEG_DISABLE_DRM_ZEROCOPY'] = '1'
+    return True
+
+
 def configure():
     """Platform, GL context, QtWebEngine: call once, before QApplication is created."""
     os.environ.setdefault('QT_QPA_PLATFORM', 'wayland')
+    limit_zero_copy()
     from PySide6.QtCore import QCoreApplication, Qt
     from PySide6.QtGui import QSurfaceFormat
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
