@@ -1,5 +1,4 @@
 import QtQuick
-import QtWebEngine
 import "Geometry.js" as Geo
 
 // The content of one window: margin colour, the panes of the layout inside the content area, the ticker bar, the screensaver
@@ -49,19 +48,8 @@ Item {
         panesInert = all
     }
 
-    WebEngineProfilePrototype {
-        id: webProfilePrototype
-        storageName: "unitotem"
-        persistentStoragePath: stage.profileDir
-        cachePath: stage.cacheDir
-        httpCacheType: WebEngineProfile.DiskHttpCache
-        persistentCookiesPolicy: WebEngineProfile.ForcePersistentCookies
-    }
-    property var webProfile: null
-    Component.onCompleted: {
-        webProfile = webProfilePrototype.instance()
-        webProfile.downloadRequested.connect(function (download) { download.cancel() })
-    }
+    // The process-wide web profile (webengine.shared_profile): every window and pane uses the same one
+    readonly property var webProfile: stage.webProfile
 
     Rectangle {
         anchors.fill: parent

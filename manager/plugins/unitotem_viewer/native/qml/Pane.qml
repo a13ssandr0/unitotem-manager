@@ -16,9 +16,6 @@ Item {
     property var request: ({})
     property int showSeq: 0
     property int revealTimeoutMs: 10000
-    property var waitingShow: null            // a web Show that arrived before the stage had a profile
-
-    onWebProfileChanged: if (webProfile && waitingShow) show(waitingShow)
 
     clip: true
 
@@ -112,8 +109,6 @@ Item {
     function show(p) {
         var kind = p.idle ? "idle" : p.container
         if (!files[kind]) return
-        if (kind === "web" && !webProfile) { waitingShow = p; return }      // the stage creates the profile after its panes
-        waitingShow = null
         showSeq++
         request = p
         clearSlot(back)

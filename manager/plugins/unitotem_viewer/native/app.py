@@ -264,7 +264,7 @@ class NativeViewerApp:
     def _raise_splashes(self):
         for splash in self._splashes.values():
             splash.raise_()
-        self.qt_app.sync()
+        self.qt_app.processEvents()      # not `sync()`: its compositor round trip never returns with two Stage windows
 
     def _close_splashes(self, screens=None):
         for screen in list(self._splashes if screens is None else screens):

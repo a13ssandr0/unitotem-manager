@@ -97,13 +97,13 @@ def classify(image):
 class Bench:
     """A pane in an offscreen window; `frames` lists the class of every presented frame."""
 
-    def __init__(self, tmp_path, late_profile=False):
+    def __init__(self, tmp_path):
         self.uploads = tmp_path
         self.controller = stage.StageController(debug_port=0, uploads_dir=str(tmp_path), pdf_cache_dir=str(tmp_path / 'pdf'))
         wrapper = tmp_path / 'wrapper.qml'
         wrapper.write_text(f'import QtQuick\nimport QtWebEngine\nimport "{QML.as_uri()}"\n'
                            'Pane { id: pane; paneId: 1; objectName: "pane"; property var spare: WebEngineProfile { offTheRecord: true }\n'
-                           f'  webProfile: {"null" if late_profile else "spare"} }}\n')
+                           '  webProfile: spare }\n')
         self.view = QQuickView()
         self.view.rootContext().setContextProperty('stage', self.controller)
         self.view.setResizeMode(QQuickView.SizeRootObjectToView)
@@ -168,23 +168,6 @@ def bench(app, tmp_path):
     b = Bench(tmp_path)
     yield b
     b.close()
-
-
-def test_a_page_shown_before_the_stage_has_a_profile_waits_for_it(app, tmp_path, server):
-    from PIL import Image
-    Image.new('RGB', (1600, 900), OLD).save(tmp_path / 'old.png')
-    bench = Bench(tmp_path, late_profile=True)
-    try:
-        bench.image('old.png')
-        assert bench.settle('old', 5)
-        bench.web(server + '/new')
-        wait(lambda: False, 0.5)
-        assert bench.last() == 'old'                                  # no view is created without a profile
-        root = bench.view.rootObject()
-        root.setProperty('webProfile', root.property('spare'))
-        assert bench.settle('new', 20)
-    finally:
-        bench.close()
 
 
 def test_image_to_image_has_no_blank_frame(bench):

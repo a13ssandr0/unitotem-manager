@@ -274,6 +274,7 @@ class NativeWindow:
         """Loads the scene and goes fullscreen on this window's output."""
         self.view.setSource(self._QUrl.fromLocalFile(str(self._qml)))
         self.state.start()
+        self.view.setGeometry(self.screen.geometry())    # Qt asks for fullscreen on the output holding the window's geometry, not on `setScreen`'s
         self.view.showFullScreen()
 
     def _status(self, status):

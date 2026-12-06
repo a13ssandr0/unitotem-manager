@@ -111,3 +111,25 @@ def debug_port() -> int:
 def directories() -> tuple[str, str]:
     """(persistent profile directory, HTTP cache directory) of the web engine."""
     return _state['profile_dir'], _state['cache_dir']
+
+
+_shared: dict = {}
+
+
+def shared_profile(profile_dir: str = '', cache_dir: str = ''):
+    """The one `QQuickWebEngineProfile` of the process, created on first use (Qt allows a single profile per storage name: a second
+    one yields no instance). Persistent cookies and disk HTTP cache in the given directories; downloads are cancelled. Needs
+    `QtWebEngineQuick.initialize()` and the application object."""
+    profile = _shared.get('profile')
+    if profile is None:
+        from PySide6.QtWebEngineQuick import QQuickWebEngineProfile
+        default_profile, default_cache = directories()
+        profile = QQuickWebEngineProfile()
+        profile.setStorageName('unitotem')
+        profile.setPersistentStoragePath(profile_dir or default_profile)
+        profile.setCachePath(cache_dir or default_cache)
+        profile.setHttpCacheType(QQuickWebEngineProfile.HttpCacheType.DiskHttpCache)
+        profile.setPersistentCookiesPolicy(QQuickWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+        profile.downloadRequested.connect(lambda download: download.cancel())
+        _shared['profile'] = profile
+    return profile

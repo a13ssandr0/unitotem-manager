@@ -13,6 +13,7 @@ import time
 from typing import Optional
 from urllib.parse import unquote
 
+from loguru import logger
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
 from . import audio, imagecolor, keyboard, pdf, retry, textitem, ticker, webengine    # noqa: F401  (importing registers the UniTotem.Native QML types)
@@ -125,6 +126,10 @@ class StageController(QObject):
     def _get_cache_dir(self):
         return self._cache_dir
     cacheDir = Property(str, _get_cache_dir, constant=True)
+
+    def _get_web_profile(self):
+        return webengine.shared_profile(self._profile_dir, self._cache_dir)
+    webProfile = Property(QObject, _get_web_profile, constant=True)
 
     def _get_pdf_cache_dir(self):
         return self._pdf_cache_dir
@@ -493,4 +498,5 @@ class StageController(QObject):
 
     @Slot(int, str, str)
     def reportFailed(self, pane: int, url: str, reason: str) -> None:
+        logger.info('Pane {} failed to show {}: {}', pane, url, reason)
         self.paneFailed.emit(pane, url, reason)
