@@ -233,6 +233,7 @@ class NativeWindow:
         self._on_first_frame = on_first_frame
         self._on_geometry = on_geometry
         self._framed = False
+        self._content = False       # a pane has loaded something: only a frame after that counts as the first one (the splash waits for it)
         self._turn_item = None
         self._turn_component = None
         self.stage = make_stage(window_id)
@@ -249,6 +250,11 @@ class NativeWindow:
         self.view.widthChanged.connect(lambda _w: self._on_geometry())
         self.view.heightChanged.connect(lambda _h: self._on_geometry())
         self.view.statusChanged.connect(self._status)
+        first_content = getattr(self.stage, 'firstContent', None)
+        if first_content is not None and hasattr(first_content, 'connect'):
+            first_content.connect(self._content_loaded)
+        else:
+            self._content = True
         for name, handler in (('reloaded', lambda: on_reloaded(window_id)), ('saverDismissed', None)):
             signal = getattr(self.stage, name, None)
             if signal is not None and handler is not None and hasattr(signal, 'connect'):
@@ -268,8 +274,12 @@ class NativeWindow:
             for error in self.view.errors():
                 logger.error('Window {}: {}', self.window_id, error.toString())
 
+    def _content_loaded(self):
+        self._content = True
+        self.view.update()          # a frame that shows it follows even when nothing else changes
+
     def _frame_swapped(self):
-        if not self._framed:
+        if self._content and not self._framed:
             self._framed = True
             self._on_first_frame(self.window_id)
 

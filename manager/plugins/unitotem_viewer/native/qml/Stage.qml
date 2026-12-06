@@ -29,6 +29,8 @@ Item {
         if (!it || stage.tickerMode === "off") return 0
         return it.barHeight !== undefined ? it.barHeight : it.implicitHeight
     }
+    // The bar's width does not depend on its height (reading it from the box would loop through barHeight)
+    readonly property real tickerWidth: Geo.tickerRect(stage.area, stage.tickerMode, stage.tickerPosition, 1, width, height)[2]
     readonly property var tickerBox: Geo.tickerRect(stage.area, stage.tickerMode, stage.tickerPosition, tickerBar, width, height)
 
     WebEngineProfilePrototype {
@@ -81,6 +83,7 @@ Item {
         }
 
         Repeater {
+            id: panes
             model: stage.paneModel
             delegate: Pane {
                 required property real px
@@ -105,13 +108,38 @@ Item {
             source: "Ticker.qml"
             x: root.tickerBox[0]
             y: root.tickerBox[1]
-            width: root.tickerBox[2]
+            width: root.tickerWidth
             height: root.tickerBox[3]
             clip: true
             onLoaded: {
                 item.config = Qt.binding(function () { return stage.tickerConfig })
                 item.items = Qt.binding(function () { return stage.tickerItems })
                 item.active = Qt.binding(function () { return stage.active && stage.contentVisible })
+            }
+        }
+    }
+
+    // On-screen keyboard: above the home page and the playlist, hidden while the screensaver is up
+    Loader {
+        id: keyboardLoader
+        anchors.fill: parent
+        z: 15
+        visible: !stage.saverUp
+        active: !!stage.keyboardConfig.enabled
+        source: "Keyboard.qml"
+    }
+
+    // The focused text field of a page, in stage pixels, for the keyboard to sit next to
+    Connections {
+        target: stage
+        function onFieldRect(pane, r) {
+            for (var i = 0; i < panes.count; i++) {
+                var p = panes.itemAt(i)
+                if (p && p.paneId === pane && keyboardLoader.item && r[4] > 0) {
+                    var k = p.width / r[4]
+                    keyboardLoader.item.fieldRect = [p.x + r[0] * k, p.y + r[1] * k, r[2] * k, r[3] * k]
+                    return
+                }
             }
         }
     }

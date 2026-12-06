@@ -30,7 +30,7 @@ Item {
             target: slot.item
             ignoreUnknownSignals: true
             function onReady() { pane.slotReady(slot) }
-            function onLoaded() { if (slot.kind === "web") stage.reportLoaded(pane.paneId, String(slot.item.url)) }
+            function onLoaded() { stage.reportLoaded(pane.paneId, slot.kind === "web" ? String(slot.item.url) : String(pane.request.src)) }
             function onFailed(reason) { stage.reportFailed(pane.paneId, slot.kind === "web" ? String(slot.item.url) : String(pane.request.src), reason) }
         }
     }
@@ -46,7 +46,7 @@ Item {
     property Slot back: slotB
 
     readonly property var files: ({
-        "web": "WebView.qml", "image": "ImageView.qml", "video": "VideoView.qml", "audio": "AudioView.qml",
+        "web": "WebView.qml", "image": "ImageView.qml", "pdf": "PdfView.qml", "video": "VideoView.qml", "audio": "AudioView.qml",
         "boot": "IdleView.qml", "idle": "IdleView.qml"
     })
 
@@ -74,6 +74,11 @@ Item {
             it.audioDevice = Qt.binding(function () { return stage.audioDevice })
             it.source = Geo.toUrl(p.src)
             break
+        case "pdf":
+            it.cacheDir = stage.pdfCacheDir
+            it.file = p.pdfFile
+            it.page = p.pdfPage
+            break
         case "web":
             it.zoom = p.zoom
             it.pinch = p.pinch
@@ -86,6 +91,7 @@ Item {
             it.address = Qt.binding(function () { return stage.address })
             it.screenIndex = Qt.binding(function () { return stage.screenIndex })
             it.screenCount = Qt.binding(function () { return stage.screenCount })
+            if ("wifi" in it) it.wifi = Qt.binding(function () { return stage.wifi.ssid ? stage.wifi : null })
         }
     }
 

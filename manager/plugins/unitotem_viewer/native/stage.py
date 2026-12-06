@@ -6,13 +6,16 @@ panes are drawn by the QML pane items, which the controller feeds through the `p
 """
 from __future__ import annotations
 
+import os
+import re
 import threading
 import time
 from typing import Optional
+from urllib.parse import unquote
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 
-from . import webengine
+from . import audio, imagecolor, keyboard, pdf, textitem, ticker, webengine    # noqa: F401  (importing registers the UniTotem.Native QML types)
 from .layout import Shield, css_to_qt_color, sanitize_area
 from .panes import PaneBook, PaneModel, detect_container, normalize_show
 
@@ -21,6 +24,23 @@ IDENTIFY_MIN_MS, IDENTIFY_MAX_MS = 1000, 60000
 IDLE_KINDS = ('no_assets', 'first_boot', 'boot')
 TICKER_MODES = ('overlay', 'reserve')
 ACTIVITY_GAP_S = 0.25
+SPECIAL_KEYS = ('Backspace', 'Tab', 'Enter', 'Escape', 'Delete', 'Home', 'End', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown')
+DEFAULT_UPLOADS_DIR = '/var/lib/unitotem/uploaded'
+DEFAULT_PDF_CACHE_DIR = '/var/lib/unitotem/pdf-cache'
+UPLOADED = re.compile(r'https://(?:localhost|127\.0\.0\.1)(?::\d+)?/uploaded/([^/?#]+)')
+
+
+def local_upload(src: str, uploads_dir: str) -> Optional[str]:
+    """The file of an address the manager serves from its uploads (`https://localhost/uploaded/NAME`): read from disk, the node's own
+    certificate never has to be accepted. None for any other address or a name that is not a plain file name."""
+    match = UPLOADED.fullmatch(src)
+    if match is None:
+        return None
+    name = unquote(match.group(1))
+    if not name or name in ('.', '..') or '/' in name or '\\' in name or '\0' in name:
+        return None
+    path = os.path.join(uploads_dir, name)
+    return path if os.path.isfile(path) else None
 
 
 class StageController(QObject):
@@ -32,6 +52,7 @@ class StageController(QObject):
     saverDismissed = Signal()                                # a touch ended the screensaver
     reloaded = Signal()                                      # the web pages were reloaded (`refreshPages`)
     activity = Signal()                                      # somebody used the window (touch, pointer, wheel; at most 4 per second)
+    firstContent = Signal()                                  # the first pane has loaded its asset (the window's first real frame follows)
     paneLoaded = Signal(int, str)                            # pane, url
     paneFailed = Signal(int, str, str)                       # pane, url, reason
     _resolved = Signal(int, int, 'QVariantMap')              # (internal) type probe finished: key, sequence, payload
@@ -46,9 +67,18 @@ class StageController(QObject):
     certsChanged = Signal()
     touchChanged = Signal()
     keyboardChanged = Signal()
+    wifiChanged = Signal()
+    keyInput = Signal(str, str)                              # ('text' | 'key', value): typed on the on-screen keyboard
+    fieldRect = Signal(int, 'QVariantList')                  # pane, [left, top, width, height, innerWidth, innerHeight] of the focused text field in the page
 
-    def __init__(self, debug_port: Optional[int] = None, profile_dir: str = '', cache_dir: str = '', parent: Optional[QObject] = None):
+    def __init__(self, debug_port: Optional[int] = None, profile_dir: str = '', cache_dir: str = '', parent: Optional[QObject] = None,
+                 uploads_dir: str = DEFAULT_UPLOADS_DIR, pdf_cache_dir: str = DEFAULT_PDF_CACHE_DIR):
         super().__init__(parent)
+        self._uploads_dir = uploads_dir
+        self._pdf_cache_dir = pdf_cache_dir
+        self._wifi: dict = {}
+        self._keyboard_seq = 0
+        self._content_seen = False
         self._debug_port = webengine.debug_port() if debug_port is None else int(debug_port)
         default_profile, default_cache = webengine.directories()
         self._profile_dir = profile_dir or default_profile
@@ -94,6 +124,18 @@ class StageController(QObject):
     def _get_cache_dir(self):
         return self._cache_dir
     cacheDir = Property(str, _get_cache_dir, constant=True)
+
+    def _get_pdf_cache_dir(self):
+        return self._pdf_cache_dir
+    pdfCacheDir = Property(str, _get_pdf_cache_dir, constant=True)
+
+    def _get_wifi(self):
+        return self._wifi
+    wifi = Property('QVariantMap', _get_wifi, notify=wifiChanged)
+
+    def _get_keyboard_seq(self):
+        return self._keyboard_seq
+    keyboardSeq = Property(int, _get_keyboard_seq, notify=keyboardChanged)
 
     def _get_area(self):
         return {k: self._area[k] for k in ('left', 'top', 'width', 'height')}
@@ -206,7 +248,7 @@ class StageController(QObject):
     def showAsset(self, pane: int, payload: dict) -> None:
         """`Show`: the asset of a pane (pane < 1: the main pane). A pane the layout has not created yet waits (latest only). An unknown
         content type is probed in the background; a newer `Show` for the same pane drops the answer."""
-        shown = normalize_show(payload)
+        shown = self._localise(normalize_show(payload), payload)
         key = self.book.explicit(pane) or 0
         self._seq[key] = self._seq.get(key, 0) + 1
         if shown['container'] is None and not shown['idle']:
@@ -221,6 +263,19 @@ class StageController(QObject):
         if shown['idle'] and shown['container'] is None:
             shown['container'] = 'web'
         self._deliver(self.book.show(pane if key else None, shown))
+
+    def _localise(self, shown: dict, payload: dict) -> dict:
+        """Uploaded files are read from disk; a PDF (sent as the page `/pdf-view` of the manager) becomes the `pdf` container with its
+        file and page."""
+        view = pdf.pdf_show_to_view(payload if isinstance(payload, dict) else {}, self._uploads_dir)
+        if view is not None and view['file']:
+            shown.update(container='pdf', src='file://' + view['file'], pdfFile=view['file'], pdfPage=view['page'], fit=view['fit'],
+                         bg=view['bgColor'])
+            return shown
+        path = local_upload(shown['src'], self._uploads_dir)
+        if path is not None:
+            shown['src'] = 'file://' + path
+        return shown
 
     @Slot(int, int, 'QVariantMap')
     def _on_resolved(self, key: int, sequence: int, shown: dict) -> None:
@@ -307,15 +362,41 @@ class StageController(QObject):
 
     @Slot('QVariantMap')
     def setKeyboard(self, config: dict) -> None:
-        """`SetKeyboard`: settings of the on-screen keyboard (kept for the keyboard layer; this stage draws none)."""
+        """`SetKeyboard`: settings of the on-screen keyboard (`Keyboard.qml` draws it)."""
         self._keyboard_config = dict(config) if isinstance(config, dict) else {}
         self.keyboardChanged.emit()
 
     @Slot(bool, str)
     def keyboardFocus(self, focused: bool, kind: str) -> None:
-        """A text field took or lost the focus in a page (`kind`: the field type)."""
+        """A text field took or lost the focus in a page (`kind`: the field type); every call counts (`keyboardSeq`), also a touch on
+        a field that already had the focus, which reopens a keyboard the visitor closed."""
         self._keyboard_focus = (bool(focused), str(kind or ''))
+        self._keyboard_seq += 1
         self.keyboardChanged.emit()
+
+    @Slot(str)
+    def typeText(self, text: str) -> None:
+        """The keyboard typed text: it goes to whatever has the focus in the page."""
+        if text and len(text) <= 64:
+            self.keyInput.emit('text', text)
+
+    @Slot(str)
+    def pressKey(self, key: str) -> None:
+        """The keyboard pressed a special key (`Backspace`, `Enter`, `Tab`, `ArrowLeft`, ...)."""
+        if key in SPECIAL_KEYS:
+            self.keyInput.emit('key', key)
+
+    @Slot(int, 'QVariantList')
+    def fieldReported(self, pane: int, rect: list) -> None:
+        """The rectangle of the text field that took the focus in the page of a pane (0: the main pane), in the page's own pixels."""
+        if len(rect) == 6:
+            self.fieldRect.emit(self.book.explicit(pane) or self.book.main, rect)
+
+    @Slot('QVariantMap')
+    def setWifi(self, wifi: dict) -> None:
+        """The hotspot of the Welcome page: `ssid`, `password` and `qrcode` (SVG text); empty without one."""
+        self._wifi = dict(wifi) if isinstance(wifi, dict) and wifi.get('ssid') else {}
+        self.wifiChanged.emit()
 
     # ── screensaver (interactive windows) ────────────────────────────────────
 
@@ -393,6 +474,9 @@ class StageController(QObject):
 
     @Slot(int, str)
     def reportLoaded(self, pane: int, url: str) -> None:
+        if not self._content_seen:
+            self._content_seen = True
+            self.firstContent.emit()
         self.paneLoaded.emit(pane, url)
 
     @Slot(int, str, str)

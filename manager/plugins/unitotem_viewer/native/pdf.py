@@ -559,6 +559,17 @@ class PdfEngine:
         return self.cache.store(chash, skey, page, data)
 
 
+def prune_cache(cache_dir: str, files) -> None:
+    """Deletes the cached pages of every PDF not in `files` (full paths); blocking, for a worker thread."""
+    keep = set()
+    for path in files:
+        try:
+            keep.add(content_hash(path))
+        except OSError:
+            pass
+    PageCache(cache_dir).prune(keep)
+
+
 # ---- the QML element ---------------------------------------------------------------------------------------------
 
 @QmlElement

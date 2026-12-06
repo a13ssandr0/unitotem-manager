@@ -94,7 +94,8 @@ def normalize_show(data: dict) -> Optional[tuple[Optional[int], dict]]:
     src = data.get('src', '')
     if not isinstance(src, str) or len(src) > MAX_SRC:
         return None
-    bg = colour(data.get('bg_color'))
+    # an explicit null is "no colour chosen": the view takes the picture's own average
+    bg = '' if ('bg_color' in data and data['bg_color'] is None) else colour(data.get('bg_color'))
     return pane, {
         'src': src,
         'container': integer(data.get('container', -1), -1, 4, -1),

@@ -268,3 +268,8 @@ def test_backend_default_and_environment(monkeypatch, tmp_path):
 
 def test_native_package_needs_no_qt():
     assert native.__doc__
+
+
+def test_show_without_chosen_colour_keeps_it_automatic():
+    _, p = protocol.normalize_show({'src': 'a', 'container': 2, 'bg_color': None})
+    assert p['bg'] == ''

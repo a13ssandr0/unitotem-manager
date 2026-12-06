@@ -10,9 +10,11 @@ thread runs code on the Qt thread through `_Bridge.run_on_qt` (`_call_qt`).
 """
 import asyncio
 import concurrent.futures
+import json
 import os
 import re
 import socket
+import threading
 from typing import Any, Callable, Optional
 
 from loguru import logger
@@ -27,7 +29,7 @@ from ..boot import stop_boot_splash
 from ..cdp import Cdp, _WINDOW_RE
 from ..language import default_language
 from ..splash import show_splashes
-from . import outputs, platform, protocol
+from . import outputs, pdf, platform, protocol
 from .identify import first_boot_extra, system_info
 from .screensaver import ScreensaverController
 from .windows import APP_ID, PRESENT_MS, NativeWindow
@@ -55,9 +57,27 @@ class NativeCdp(Cdp):
     """The DevTools connection of cdp.py for pages that are not ours: a page target is given to the window that shows its address
     (`resolve(url)`), by adding the `window=N` marker cdp.py reads to the URL it sees; the page itself is not changed."""
 
-    def __init__(self, *args, resolve: Callable[[str], Optional[int]], **kwargs):
+    def __init__(self, *args, resolve: Callable[[str], Optional[int]], on_field: Optional[Callable[[str, list], None]] = None, **kwargs):
         super().__init__(*args, **kwargs)
         self._resolve = resolve
+        self._on_field = on_field           # (page url, [left, top, width, height, innerWidth, innerHeight]) of a focused text field
+        self._urls: dict[str, str] = {}     # page session -> the address it was opened with
+
+    async def _binding(self, session, name, payload):
+        """A text field that takes the focus in a page makes it the window's page for typed keys (a split window has one page per
+        pane); its rectangle is passed on to place the keyboard."""
+        info = self._sessions.get(session or '')
+        if name == 'utFocus' and info is not None and info['type'] == 'page':
+            try:
+                data = json.loads(payload)
+                if data.get('on'):
+                    if info['window'] is not None:
+                        self._pages[info['window']] = session
+                    if self._on_field is not None and isinstance(data.get('rect'), list):
+                        self._on_field(self._urls.get(session, ''), data['rect'])
+            except (ValueError, TypeError, AttributeError):
+                pass
+        await super()._binding(session, name, payload)
 
     async def _set_up(self, session: str, info: dict, parent: Optional[str]):
         if info.get('type') == 'page' and not _WINDOW_RE.search(info.get('url', '')):
@@ -66,12 +86,26 @@ class NativeCdp(Cdp):
             if window is None:
                 return
             info = {**info, 'url': f"{url}{'&' if '?' in url else '?'}window={window}"}
+            self._urls[session] = url
         await super()._set_up(session, info, parent)
 
 
+def _uploads_dir() -> str:
+    """Where the manager keeps the uploaded media (`UNITOTEM_UPLOADS` overrides it)."""
+    if os.environ.get('UNITOTEM_UPLOADS'):
+        return os.environ['UNITOTEM_UPLOADS']
+    try:
+        from utils.constants import uploads_folder
+        return str(uploads_folder)
+    except ImportError:
+        from .stage import DEFAULT_UPLOADS_DIR
+        return DEFAULT_UPLOADS_DIR
+
+
 def _default_stage_factory():
-    from .stage import StageController
-    return lambda window_id: StageController()
+    from .stage import DEFAULT_PDF_CACHE_DIR, StageController
+    uploads, cache = _uploads_dir(), os.environ.get('UNITOTEM_PDF_CACHE', DEFAULT_PDF_CACHE_DIR)
+    return lambda window_id: StageController(uploads_dir=uploads, pdf_cache_dir=cache)
 
 
 class NativeViewerApp:
@@ -129,6 +163,7 @@ class NativeViewerApp:
         self._next_id = 0
         self._sysinfo = system_info()
         self._extra: dict = {}
+        self._pdf_pruned = 0.0
         self._address = self._sysinfo.get('ip', '')
         self._cdp: Optional[NativeCdp] = None
         self._text_focus: dict[int, dict[str, Optional[str]]] = {}
@@ -167,6 +202,9 @@ class NativeViewerApp:
         saver = getattr(win.stage, 'saverDismissed', None)
         if saver is not None and hasattr(saver, 'connect'):
             saver.connect(lambda wid=win.window_id: self.client.call_soon(self._saver.on_dismissed, wid))
+        key_input = getattr(win.stage, 'keyInput', None)
+        if key_input is not None and hasattr(key_input, 'connect'):
+            key_input.connect(lambda kind, value, wid=win.window_id: self.client.submit(self._key_input(wid, kind, value)))
         activity = getattr(win.stage, 'activity', None)
         if activity is not None and hasattr(activity, 'connect'):
             activity.connect(lambda wid=win.window_id: self.client.call_soon(self._saver.on_activity, wid))
@@ -281,10 +319,45 @@ class NativeViewerApp:
             from utils.system.ip import address_changes, address_text
         except ImportError:
             return
-        self._extra = await first_boot_extra()
+        await self._refresh_wifi()
         self._bridge.address_changed.emit(address_text())
         async for _ in address_changes():
             self._bridge.address_changed.emit(address_text())
+            await self._refresh_wifi()
+
+    async def _refresh_wifi(self):
+        """The hotspot's network and QR code of the Welcome page, asked of the plugins again (it comes up after the viewer)."""
+        self._extra = await first_boot_extra()
+        wifi = self._extra.get('wifi') or {}
+        await self._call_qt(lambda: [win.stage.setWifi(wifi) for win in list(self.windows.values()) if hasattr(win.stage, 'setWifi')])
+
+    async def _key_input(self, window: int, kind: str, value: str):
+        """Text or a special key typed on the on-screen keyboard goes to whatever has the focus in the window's page."""
+        if self._cdp is None:
+            return
+        if kind == 'text':
+            await self._cdp.insert_text(window, value)
+        elif kind == 'key':
+            await self._cdp.press(window, value)
+
+    def _prune_pdf_cache(self):
+        """Drops the cached pages of PDFs that left every playlist (once a minute at most, from a worker thread)."""
+        import time
+        if time.monotonic() - self._pdf_pruned < 60:
+            return
+        self._pdf_pruned = time.monotonic()
+
+        def work():
+            try:
+                from utils.constants import uploads_folder
+                from utils.models.playlists import playlists_manager
+                from .stage import DEFAULT_PDF_CACHE_DIR
+                files = [os.path.join(str(uploads_folder), name) for name in playlists_manager.referenced_files()
+                         if name.lower().endswith('.pdf') and os.path.basename(name) == name]
+                pdf.prune_cache(os.environ.get('UNITOTEM_PDF_CACHE', DEFAULT_PDF_CACHE_DIR), files)
+            except Exception as exc:
+                logger.debug('PDF cache not pruned: {}', exc)
+        threading.Thread(target=work, name='pdf-prune', daemon=True).start()
 
     # ── DevTools (the web engine's remote debugging port) ──
 
@@ -297,7 +370,9 @@ class NativeViewerApp:
         if self._cdp is not None:
             return
         from utils.browser import user_agent
-        self._cdp = NativeCdp(port, self._on_focus_changed, self._on_page_ready, user_agent(), resolve=self._window_for_url)
+        self._cdp = NativeCdp(port, self._on_focus_changed, self._on_page_ready, user_agent(), resolve=self._window_for_url,
+                              on_field=lambda url, rect: self._bridge.run_on_qt.emit(lambda: self._field_reported(url, rect),
+                                                                                       concurrent.futures.Future()))
         self._cdp.on_binding('utActivity', self._saver.on_activity)
         self._cdp.on_binding('utSaver', self._on_saver_event)
         asyncio.ensure_future(self._cdp.run(asyncio.Event()))
@@ -308,6 +383,16 @@ class NativeViewerApp:
             if url and url in win.state.web_urls.values():
                 return window_id
         return next(iter(self.windows)) if len(self.windows) == 1 else None
+
+    def _field_reported(self, url: str, rect: list):
+        """The rectangle of the focused text field of the page at `url`, handed to the stage of the window and pane that show it."""
+        for win in self.windows.values():
+            for pane, shown in win.state.web_urls.items():
+                if shown == url and hasattr(win.stage, 'fieldReported'):
+                    win.stage.fieldReported(pane, [float(v) for v in rect[:6] if isinstance(v, (int, float))])
+                    return
+        if len(self.windows) == 1 and hasattr(next(iter(self.windows.values())).stage, 'fieldReported'):
+            next(iter(self.windows.values())).stage.fieldReported(0, [float(v) for v in rect[:6] if isinstance(v, (int, float))])
 
     def _on_page_ready(self, window: int):
         self._saver.on_page_loaded(window)
@@ -388,6 +473,10 @@ class NativeViewerApp:
 
         if target == 'Show' and state:
             state.show(data)
+            if state.idle_kind == 'first_boot':
+                self.client.submit(self._refresh_wifi())
+            elif pdf.is_pdf_show(data):
+                self._prune_pdf_cache()
         elif target == 'SetWindowLayout' and state:
             state.set_layout(data)
         elif target == 'SetScreensaver' and state:
