@@ -165,18 +165,8 @@ Item {
     // Pinch: touch-action on the root element is intersected with every page element's own, so pan-x pan-y forbids the zoom gesture
     readonly property string noPinchSource: "(function(){var s=document.createElement('style');s.textContent='html{touch-action:pan-x pan-y !important}';(document.head||document.documentElement).appendChild(s)})()"
 
-    // Form controls: Chromium falls back to the standard font (a serif one in QtWebEngine, sans in CEF) when the control font "Arial" is
-    // missing. A cascade layer placed first loses to every page rule and wins over the browser's own.
-    readonly property string controlFontSource: "(function(){var s=document.createElement('style');s.textContent='@layer unitotem-controls{input,select,button{font-family:sans-serif}}';var r=document.head||document.documentElement;r.insertBefore(s,r.firstChild)})()"
-
     function applyScripts() {
-        var scripts = [{
-            name: "unitotem-control-font",
-            injectionPoint: WebEngineScript.DocumentReady,
-            worldId: WebEngineScript.MainWorld,
-            runsOnSubFrames: true,
-            sourceCode: controlFontSource
-        }]
+        var scripts = []
         if (!root.pinch)
             scripts.push({
                 name: "unitotem-no-pinch",

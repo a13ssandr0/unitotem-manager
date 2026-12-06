@@ -1,0 +1,19 @@
+--- a/src/core/web_engine_settings.cpp
++++ b/src/core/web_engine_settings.cpp
+@@ -309,11 +309,15 @@
+         // Default fonts
+         QFont defaultFont;
+         defaultFont.setStyleHint(QFont::Serif);
+-        s_defaultFontFamilies.insert(QWebEngineSettings::StandardFont, defaultFont.defaultFamily());
+         s_defaultFontFamilies.insert(QWebEngineSettings::SerifFont, defaultFont.defaultFamily());
+         s_defaultFontFamilies.insert(QWebEngineSettings::PictographFont,
+                                      defaultFont.defaultFamily());
+ 
++        // UniTotem: the Standard font follows the SansSerif hint, so a page whose families are all
++        // missing renders sans like the other kiosk stacks
++        defaultFont.setStyleHint(QFont::SansSerif);
++        s_defaultFontFamilies.insert(QWebEngineSettings::StandardFont, defaultFont.defaultFamily());
++
+         defaultFont.setStyleHint(QFont::Fantasy);
+         s_defaultFontFamilies.insert(QWebEngineSettings::FantasyFont, defaultFont.defaultFamily());
+ 
