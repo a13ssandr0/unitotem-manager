@@ -38,6 +38,17 @@ Item {
         (!!stage.keyboardConfig.enabled && stage.contentVisible) ? tickerBox : [0, 0, 0, 0], width, height)
     readonly property bool buttonInBar: buttonSlot[4] !== ""
 
+    // Every pane shows an idle page or the boot logo (the page's `data-inert`): the keyboard offers no button
+    property bool panesInert: false
+    function updateInert() {
+        var all = panes.count > 0
+        for (var i = 0; all && i < panes.count; i++) {
+            var p = panes.itemAt(i)
+            all = !!p && p.inert
+        }
+        panesInert = all
+    }
+
     WebEngineProfilePrototype {
         id: webProfilePrototype
         storageName: "unitotem"
@@ -90,6 +101,11 @@ Item {
         Repeater {
             id: panes
             model: stage.paneModel
+            onItemAdded: function (index, item) {
+                item.inertChanged.connect(root.updateInert)
+                root.updateInert()
+            }
+            onItemRemoved: Qt.callLater(root.updateInert)
             delegate: Pane {
                 required property real px
                 required property real py
@@ -135,6 +151,7 @@ Item {
         active: !!stage.keyboardConfig.enabled
         source: "Keyboard.qml"
         onLoaded: {
+            item.inert = Qt.binding(function () { return root.panesInert })
             item.slot = Qt.binding(function () { return root.buttonSlot })
             item.slotColor = Qt.binding(function () { return tickerLoader.item ? tickerLoader.item.fgColor : "#ffffff" })
         }
@@ -182,30 +199,12 @@ Item {
     }
 
     // Name of the output and the screen's caption, over everything; takes no input
-    Rectangle {
+    Identify {
+        objectName: "identify"
         anchors.fill: parent
         z: 30
-        visible: stage.identifyVisible
-        color: "#cc000000"
-        Column {
-            anchors.centerIn: parent
-            spacing: 2 * root.vmin
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: stage.identifyName
-                color: "white"
-                font.bold: true
-                font.pixelSize: Math.max(1, Math.round(16 * root.vmin))
-                horizontalAlignment: Text.AlignHCenter
-            }
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: stage.identifyCaption
-                color: "white"
-                opacity: 0.85
-                font.pixelSize: Math.max(1, Math.round(5 * root.vmin))
-                horizontalAlignment: Text.AlignHCenter
-            }
-        }
+        name: stage.identifyName
+        caption: stage.identifyCaption
+        shown: stage.identifyVisible
     }
 }

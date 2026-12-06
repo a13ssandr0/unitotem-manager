@@ -202,6 +202,7 @@ Item {
     // Floating square, or exactly the slot the ticker bar keeps for it (no background of its own: the bar's)
     Item {
         id: toggle
+        objectName: "keyboardToggle"
         visible: root.stageConfig.enabled !== false && !root.inert
         x: root.slot[0]
         y: root.slot[1]

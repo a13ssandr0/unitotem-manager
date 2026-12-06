@@ -14,6 +14,7 @@ compile). Encoder: Pillow (`python3-pil`, already a dependency of the manager).
 import hashlib
 import io
 import logging
+import math
 import os
 import re
 import shutil
@@ -341,7 +342,15 @@ def fit_rect(page_w: float, page_h: float, width: int, height: int, fit: int) ->
     and overflows, fill stretches (CSS object-fit of the canvas the web page draws)."""
     if fit == 2:
         return 0.0, 0.0, float(width), float(height)
-    scale = (max if fit == 1 else min)(width / page_w, height / page_h)
+    if fit == 1:
+        # The web page draws a canvas of floor(page * larger scale) pixels and the browser places it by object-fit: cover at the
+        # fractional centre of the overflow (y = (height - h) / 2, not floored), so the paper sits half a pixel off a floored one.
+        scale = max(width / page_w, height / page_h)
+        canvas_w, canvas_h = max(1, math.floor(page_w * scale)), max(1, math.floor(page_h * scale))
+        k = max(width / canvas_w, height / canvas_h)
+        w, h = canvas_w * k, canvas_h * k
+        return (width - w) / 2, (height - h) / 2, w, h
+    scale = min(width / page_w, height / page_h)
     w, h = round(page_w * scale), round(page_h * scale)
     return float((width - w) // 2), float((height - h) // 2), float(w), float(h)
 

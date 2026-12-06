@@ -152,6 +152,18 @@ def test_fit_rect(page, fit, expected):
     assert (x, y, w, h) == tuple(float(v) for v in expected)
 
 
+@pytest.mark.parametrize('page, pane, expected', [
+    ((595.276, 841.89), (1920, 1080), (0.0, -817.5, 1920.0, 2715.0)),   # A4: canvas 1920 x floor(2715.4), centre at -817.5 (not -818)
+    ((595.0, 842.0), (1920, 1080), (0.0, -818.5, 1920.0, 2717.0)),
+    ((841.89, 595.276), (1920, 1080), (0.0, -138.5, 1920.0, 1357.0)),
+    ((595.276, 841.89), (1280, 800), (0.0, -505.0, 1280.0, 1810.0))])
+def test_fit_rect_cover_centres_at_the_fractional_offset(page, pane, expected):
+    """object-fit: cover places the canvas at (box - image) / 2 with no rounding; the canvas is floor(page * larger scale) pixels."""
+    x, y, w, h = pdf.fit_rect(*page, *pane, 1)
+    assert (x, y, w, h) == expected
+    assert 2 * y + h == pane[1] and 2 * x + w == pane[0]      # exactly centred
+
+
 def test_fit_rect_cover_covers_the_pane():
     x, y, w, h = pdf.fit_rect(595.9, 842.9, 1280, 800, 1)
     assert x <= 0 and y <= 0 and x + w >= 1280 and y + h >= 800
