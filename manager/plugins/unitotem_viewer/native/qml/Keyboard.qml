@@ -213,10 +213,10 @@ Item {
             radius: 12
             color: "#d91e1e1e"                 // rgba(30, 30, 30, .85)
         }
-        VectorText {
-            anchors.centerIn: parent
-            text: "⌨"
-            pixelSizeF: root.integrated ? Math.max(8, Math.min(parent.height, parent.width) / 2) : 28
+        KeyboardIcon {
+            x: Math.round((parent.width - width) / 2)
+            y: Math.round((parent.height - height) / 2)
+            glyphSize: root.integrated ? Math.max(8, Math.min(parent.height, parent.width) / 2) : 28
             color: root.integrated ? root.slotColor : "#ffffff"
         }
         MouseArea {
