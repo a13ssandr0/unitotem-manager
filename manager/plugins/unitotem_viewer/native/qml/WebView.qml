@@ -25,6 +25,23 @@ Item {
 
     property bool _revealed: true
     property bool _retryWaiting: false
+    property bool _probeWaiting: false
+
+    // A page that loaded but stays blank after the settle time is retried like a failed load; a frozen page is probed once active
+    BlankWatch {
+        id: blankWatch
+        objectName: "blankWatch"
+        onProbe: function (ident) {
+            if (!root.active) { root._probeWaiting = true; return }
+            web.runJavaScript(source, WebEngineScript.ApplicationWorld, function (result) { blankWatch.answer(ident, result === true) })
+        }
+        onBlank: {
+            var firstFailure = retry.attempts === 0
+            retry.blank(String(root.url))
+            if (firstFailure) root.failed("blank page")
+        }
+        onFilled: retry.succeeded()
+    }
 
     // A failed load is retried with backoff and when the network returns; a frozen page waits until it is active
     LoadRetry {
@@ -40,6 +57,10 @@ Item {
             _retryWaiting = false
             web.reload()
         }
+        if (active && _probeWaiting) {
+            _probeWaiting = false
+            blankWatch.loaded()
+        }
     }
 
     // Opens a page; `ready` follows once it has loaded or after loadTimeoutMs
@@ -47,12 +68,16 @@ Item {
         _revealed = false
         timeout.restart()
         retry.reset()
+        blankWatch.cancel()
         _retryWaiting = false
+        _probeWaiting = false
         url = address
     }
 
     function reload() {
         retry.reset()
+        blankWatch.cancel()
+        _probeWaiting = false
         web.reload()
     }
 
@@ -107,15 +132,19 @@ Item {
         settings.webGLEnabled: true
 
         onLoadingChanged: function (request) {
-            if (request.status === WebEngineView.LoadSucceededStatus) {
-                retry.succeeded()
+            if (request.status === WebEngineView.LoadStartedStatus) {
+                blankWatch.cancel()
+                root._probeWaiting = false
+            } else if (request.status === WebEngineView.LoadSucceededStatus) {
+                // the episode of a failure ends when the page is seen not blank (BlankWatch.onFilled)
+                blankWatch.loaded()
                 root.loaded()
                 root._reveal()
             } else if (request.status === WebEngineView.LoadFailedStatus) {
                 // failed() is reported once per episode; the retries are logged by LoadRetry
                 var firstFailure = retry.attempts === 0
-                retry.failed(String(root.url), request.errorDomain, request.errorCode)
-                if (firstFailure || retry.attempts === 0) root.failed(request.errorString)
+                retry.failed(String(root.url), request.errorDomain, request.errorCode, request.responseHeaders)
+                if (firstFailure || retry.attempts === 0) root.failed(retry.reason(request.errorDomain, request.errorCode, request.errorString))
                 root._reveal()
             }
         }
