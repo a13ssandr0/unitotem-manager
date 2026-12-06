@@ -1,5 +1,5 @@
 <template>
-  <div v-if="current" class="nav-progress" role="button" tabindex="0" :title="`${current.title}${percent != null ? ' ' + Math.round(percent) + '%' : ''}`"
+  <div v-if="current" class="nav-progress" :class="{'nav-progress-ring': compact}" role="button" tabindex="0" :title="`${current.title}${percent != null ? ' ' + Math.round(percent) + '%' : ''}`"
        @click="open" @keydown.enter="open">
     <v-progress-circular v-if="compact" :model-value="percent ?? 0" :indeterminate="percent == null" size="28" width="3"
                          color="primary">
@@ -12,7 +12,7 @@
 <script setup>
 /**
  * The operation in progress (a notification with a bar) in the empty part of the navbar, as the status bar of an IDE shows its tasks:
- * the title, the percentage and a thin bar; a click opens what the notification points to. Below 1280 px only a ring, so that the title keeps its room.
+ * the title, the percentage and a thin bar; a click opens what the notification points to. Below 1280 px only a ring, next to the toolbar icons, so that the title keeps its room.
  */
 import {computed} from 'vue'
 import {useRouter} from 'vue-router'
@@ -39,6 +39,7 @@ function open() {
 
 <style scoped>
 .nav-progress { flex: 0 1 320px; min-width: 0; margin: 0 16px; cursor: pointer; }
+.nav-progress-ring { flex: 0 0 auto; margin: 0 8px; display: flex; align-items: center; }
 .nav-progress-line { width: 100%; }
 .nav-progress-line :deep(.md-progress-head) { margin-bottom: 4px; }
 .nav-progress-line :deep(.md-progress-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
