@@ -38,6 +38,9 @@ override_dh_auto_install-indep:
 	# the boot splash draws the picture of the Plymouth theme
 	install -d $(VIEWER)/plugins/unitotem_viewer/static/bootsplash
 	cp plymouth/unitotem/wordmark-*.png plymouth/unitotem/spinner-*.png $(VIEWER)/plugins/unitotem_viewer/static/bootsplash/
+	# on-screen keyboard layouts of the native viewer (generated AOSP LatinIME data, see its NOTICE)
+	install -d $(VIEWER)/plugins/unitotem_viewer/keyboard
+	cp -r webui/src/keyboard/. $(VIEWER)/plugins/unitotem_viewer/keyboard/
 	find debian/unitotem-manager debian/unitotem-node debian/unitotem-viewer -name __pycache__ -type d -prune -exec rm -rf {} +
 	find debian/unitotem-manager debian/unitotem-node debian/unitotem-viewer -name requirements.txt -delete
 	find debian/unitotem-manager debian/unitotem-node debian/unitotem-viewer -type f ! -name '*.sh' -exec chmod 644 {} +

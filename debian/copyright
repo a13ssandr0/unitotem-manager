@@ -45,6 +45,7 @@ Comment: Liberation fonts 1.x, GPL-2 with the font exceptions of manager/static/
 License: GPL-2+ with Liberation font exception
 
 Files: webui/src/keyboard/*
+       manager/plugins/unitotem_viewer/keyboard/*
 Copyright: 2008-2025 The Android Open Source Project
 Comment: Keyboard layouts generated from AOSP LatinIME (commit 127336e9f29d69607eab55982324b210279ae8c5) by tools/keyboard/aosp_layouts.py.
  Upstream: https://android.googlesource.com/platform/packages/inputmethods/LatinIME
