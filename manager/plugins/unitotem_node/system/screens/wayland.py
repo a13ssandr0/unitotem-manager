@@ -201,9 +201,16 @@ async def set_mode(name: str, width: int, height: int, refresh_mhz: int):
 
 
 async def reset_mode(name: str):
-    """The mode the output advertises as preferred, and the normal transform: how the compositor starts an output."""
+    """The mode the output advertises as preferred, and the normal transform: how the compositor starts an output. An output
+    with no preferred mode (a connector forced on the kernel command line, a sink without EDID) goes to the first mode it lists."""
     check_output_name(name)
-    result = await run(['wlr-randr', '--output', name, '--preferred', '--transform', 'normal'], timeout=15)
+    output = next((o for o in await outputs() if o.name == name), None)
+    listed = output.modes if output else ()
+    if listed and not any(m.preferred for m in listed):
+        mode = ['--mode', mode_argument(listed[0].width, listed[0].height, listed[0].refresh_mhz)]
+    else:
+        mode = ['--preferred']
+    result = await run(['wlr-randr', '--output', name, *mode, '--transform', 'normal'], timeout=15)
     if result.returncode != 0:
         raise RuntimeError((result.stderr or result.stdout).strip() or f'wlr-randr exited with {result.returncode}')
 

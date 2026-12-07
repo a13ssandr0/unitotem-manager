@@ -120,6 +120,15 @@ def test_reset_mode_goes_to_the_preferred_mode_and_normal_transform(compositor):
     assert compositor.commands[-1] == ['wlr-randr', '--output', 'DP-1', '--preferred', '--transform', 'normal']
 
 
+def test_reset_mode_without_a_preferred_mode_goes_to_the_first_listed_mode(compositor):
+    for mode in compositor.outputs[0]['modes']:
+        mode['preferred'] = False
+    asyncio.run(wayland.set_mode('DP-1', 1280, 720, 60000))
+    asyncio.run(wayland.reset_mode('DP-1'))
+    assert compositor.current('DP-1') == (1920, 1080, 60000)
+    assert compositor.commands[-1] == ['wlr-randr', '--output', 'DP-1', '--mode', '1920x1080@60.000Hz', '--transform', 'normal']
+
+
 # ── API ───────────────────────────────────────────────────────────────────────
 
 class FakeWS:
