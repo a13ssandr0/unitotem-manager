@@ -222,6 +222,7 @@ const tabs = ref([
   {id: 'network', name: 'Network', icon: 'mdi-ethernet', needs: 'Settings/Network/devices'},
   {id: 'updates', name: 'Updates', icon: 'mdi-update', needs: 'Settings/Update/status'},
   {id: 'backup', name: 'Backup and restore', icon: 'mdi-history', needs: 'Settings/Security/users'},
+  {id: 'benchmark', name: 'Benchmark', icon: 'mdi-speedometer', needs: 'Settings/Benchmark/status'},
 ])
 
 const terminalOpen = ref(false)

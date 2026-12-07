@@ -18,6 +18,7 @@ Item {
     signal failed(string reason)
 
     property bool shown: false
+    property int frames: 0         // frames delivered at the sink since the item exists (the benchmark counts them)
     property alias videoSink: output.videoSink
 
     readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
@@ -76,6 +77,11 @@ Item {
                 root.loaded()
             }
         }
+    }
+
+    Connections {
+        target: output.videoSink
+        function onVideoFrameChanged() { root.frames++ }
     }
 
     function sync() {

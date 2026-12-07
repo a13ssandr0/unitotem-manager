@@ -116,6 +116,11 @@ def on_startup(loop):
         except Exception:
             logger.exception('Touch mapping start-up failed')
 
+    from .system.benchmark import benchmark
+    try:
+        benchmark.recover()      # a run that a previous manager did not finish is recorded as interrupted
+    except Exception:
+        logger.exception('Benchmark recovery failed')
     from .system import vnc
     vnc.sweep_stale()       # a screen capture left behind by a manager that was killed
     loop.create_task(screens_at_start(), name='screens_at_start')
@@ -206,6 +211,8 @@ async def on_shutdown():
     firmware_progress.stop()
     from .system.acpi_storms import acpi_storms
     acpi_storms.stop()
+    from .system.benchmark import benchmark
+    benchmark.shutdown()
     from .system.network.hotspot import stop_hotspot
     await stop_hotspot()
 
@@ -362,7 +369,8 @@ def _routers():
     from .vnc import router as vnc_router
     from .devtools import router as devtools_router
     from .update_upload import router as update_upload_router
-    return (router, vnc_router, devtools_router, update_upload_router)
+    from .routers_benchmark import router as benchmark_router
+    return (router, vnc_router, devtools_router, update_upload_router, benchmark_router)
 
 
 PLUGIN = Plugin(
@@ -375,6 +383,7 @@ PLUGIN = Plugin(
         ('unitotem_node.api.power', 'Power', None),
         ('unitotem_node.api.updater', 'Update', 'Settings'),
         ('unitotem_node.api.firmware', 'Firmware', 'Settings'),
+        ('unitotem_node.api.benchmark', 'Benchmark', 'Settings'),
         ('unitotem_node.api.acpi_storms', 'AcpiStorms', 'Settings'),
         ('unitotem_node.api.display', 'Display', 'Settings'),
         ('unitotem_node.api.vnc', 'Vnc', None),

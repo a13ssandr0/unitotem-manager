@@ -3,6 +3,7 @@ Section: web
 Priority: optional
 Maintainer: Alessandro Campolo <campolo.alex@gmail.com>
 Build-Depends: debhelper-compat (= 13),
+               ffmpeg,
                patchelf,
                unzip,
                python3-all,
@@ -130,7 +131,8 @@ Depends: ${python3:Depends},
          python3-pulsectl,
          python3-qrcode,
          python3-sdbus-networkmanager,
-Recommends: alsa-utils, ddcutil, wayvnc, v4l-utils, python3-libgpiod
+Recommends: alsa-utils, ddcutil, wayvnc, v4l-utils, python3-libgpiod,
+         unitotem-bench-data
 Description: UniTotem integration with the machine it runs on
  Network (NetworkManager through netplan), audio, displays and screen power
  (DDC, CEC, Wake-on-LAN, serial, GPIO), reboot and power-off, timers, system
@@ -139,6 +141,14 @@ Description: UniTotem integration with the machine it runs on
  .
  Install it on every machine that is a totem; leave it out of a server that
  only orchestrates.
+
+Package: unitotem-bench-data
+Architecture: all
+Depends: ${misc:Depends}
+Description: Test clips of the UniTotem performance benchmark
+ Seven 4 second synthetic clips (H.264, HEVC, VP9 and AV1, 720p to 2160p) and
+ their manifest, played by the benchmark of the node. Generated at build time
+ with FFmpeg from its synthetic mandelbrot source: no third-party picture.
 
 Package: unitotem-viewer
 Architecture: all

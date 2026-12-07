@@ -98,4 +98,9 @@ def request_quit():
         _app.request_quit()
 
 
-PLUGIN = Plugin(name='viewer', run_gui=run_gui, request_quit=request_quit)
+def bench_hook():
+    """The benchmark runner of the native viewer (`start`, `abort`, `available`), None while there is no native viewer."""
+    return getattr(_app, 'bench', None)
+
+
+PLUGIN = Plugin(name='viewer', run_gui=run_gui, request_quit=request_quit, bench=bench_hook)

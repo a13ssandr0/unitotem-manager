@@ -57,6 +57,11 @@ const routes = [
             name: 'Backup and restore',
             component: () => import('@/pages/settings/backup.vue'),
           },
+          {
+            path: 'benchmark',
+            name: 'Benchmark',
+            component: () => import('@/pages/settings/benchmark.vue'),
+          },
         ]
       },
       {

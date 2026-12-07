@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "boards": {
+    "pi3": {
+      "label": "Raspberry Pi 3",
+      "output": "1280x800",
+      "source": "docs/manager/native-viewer.md: lines 23-36 (Qt 6.8.2 table and decoder path, desktop GL, 4 cores: fps and cores as measured, no drop counts for Qt runs, verdicts use fps and cores only); line 139 (video.h264_720p30, Qt 6.12 own build, OpenGL ES 2.0, V4L2 decode with texture upload, 1.05 cores); line 184 (video.h264_1080p30, zero-copy path, 30.6 fps, cores = upper end of the documented 0.23-0.33 range). No graphics measurement on this board.",
+      "tests": {
+        "video.h264_720p30": {"fps": 30.4, "cpu_cores": 1.05, "path": "v4l2", "verdict": "smooth"},
+        "video.h264_1080p30": {"fps": 30.6, "cpu_cores": 0.33, "path": "v4l2", "verdict": "smooth"},
+        "video.h264_1080p60": {"fps": 58.4, "cpu_cores": 0.67, "path": "v4l2", "verdict": "smooth"},
+        "video.hevc_1080p30": {"fps": 28.9, "cpu_cores": 3.65, "path": "software", "verdict": "marginal"},
+        "video.vp9_1080p30": {"fps": 30.3, "cpu_cores": 2.36, "path": "software", "verdict": "smooth"},
+        "video.av1_1080p30": {"fps": 25.8, "cpu_cores": 2.55, "path": "software", "verdict": "marginal"}
+      }
+    },
+    "pi4": {
+      "label": "Raspberry Pi 4",
+      "output": "1920x1080",
+      "source": "docs/manager/native-viewer.md: lines 23-36 (Qt 6.8.2 table: video.vp9_1080p30 and video.av1_1080p30 only, codec paths named in line 36 for H.264); line 138 (Qt 6.12 own build, QtMultimedia: video.h264_720p30, video.h264_1080p60, video.h264_2160p30 software, video.hevc_1080p30; path of HEVC not named, so unknown); line 173 (graphics.scene: first-boot Welcome, 60 fps, 0.17 cores with Wi-Fi; the 0.12 cores figure without Wi-Fi is not used); line 247 (video.h264_1080p30: 29.4 fps, 0.72 cores, own build, picture checked; graphics.ticker: 60 fps, 0.21 cores, upper end of the documented 0.20-0.21). No drop counts for Qt runs: verdicts use fps and cores only. Paths of video.hevc_1080p30, video.vp9_1080p30, video.av1_1080p30 and graphics.split4 (56.2 fps, 0.55 cores): built-in benchmark run, 2026-12.",
+      "tests": {
+        "video.h264_720p30": {"fps": 30.2, "cpu_cores": 0.35, "path": "v4l2", "verdict": "smooth"},
+        "video.h264_1080p30": {"fps": 29.4, "cpu_cores": 0.72, "path": "v4l2", "verdict": "smooth"},
+        "video.h264_1080p60": {"fps": 60.7, "cpu_cores": 0.74, "path": "v4l2", "verdict": "smooth"},
+        "video.h264_2160p30": {"fps": 20.9, "cpu_cores": 3.89, "path": "software", "verdict": "not_recommended"},
+        "video.hevc_1080p30": {"fps": 30.0, "cpu_cores": 0.35, "path": "v4l2", "verdict": "smooth"},
+        "video.vp9_1080p30": {"fps": 30.2, "cpu_cores": 1.02, "path": "software", "verdict": "smooth"},
+        "video.av1_1080p30": {"fps": 30.3, "cpu_cores": 1.45, "path": "software", "verdict": "smooth"},
+        "graphics.scene": {"fps": 60, "cpu_cores": 0.17, "verdict": "smooth"},
+        "graphics.ticker": {"fps": 60, "cpu_cores": 0.21, "verdict": "smooth"},
+        "graphics.split4": {"fps": 56.2, "cpu_cores": 0.55, "verdict": "smooth"}
+      }
+    },
+    "pi5": {
+      "label": "Raspberry Pi 5",
+      "output": "1920x1080",
+      "source": "docs/manager/native-viewer.md: lines 23-36 (Qt 6.8.2 table, 1920x1080, 4 cores; video paths: line 49, a Pi 5 has no H.264 hardware decoder, so H.264 is software; HEVC path not named, so unknown; no drop counts for Qt runs, verdicts use fps and cores only); line 197 (graphics.ticker: 60 fps, cores = upper end of the documented 0.03-0.1 range). Paths of video.hevc_1080p30 (V4L2), video.vp9_1080p30 and video.av1_1080p30 (software), their figures video.hevc_1080p30 and video.av1_1080p30 cores, graphics.scene and graphics.split4: built-in benchmark run, 2026-12.",
+      "tests": {
+        "video.h264_720p30": {"fps": 30.1, "cpu_cores": 0.26, "path": "software", "verdict": "smooth"},
+        "video.h264_1080p30": {"fps": 30.1, "cpu_cores": 0.51, "path": "software", "verdict": "smooth"},
+        "video.h264_1080p60": {"fps": 60.2, "cpu_cores": 0.89, "path": "software", "verdict": "smooth"},
+        "video.h264_2160p30": {"fps": 30.3, "cpu_cores": 1.81, "path": "software", "verdict": "smooth"},
+        "video.hevc_1080p30": {"fps": 30.1, "cpu_cores": 0.23, "path": "v4l2", "verdict": "smooth"},
+        "video.vp9_1080p30": {"fps": 30.1, "cpu_cores": 0.46, "path": "software", "verdict": "smooth"},
+        "video.av1_1080p30": {"fps": 30.1, "cpu_cores": 0.75, "path": "software", "verdict": "smooth"},
+        "graphics.ticker": {"fps": 60, "cpu_cores": 0.1, "verdict": "smooth"},
+        "graphics.scene": {"fps": 60.1, "cpu_cores": 0.1, "verdict": "smooth"},
+        "graphics.split4": {"fps": 60.0, "cpu_cores": 0.29, "verdict": "smooth"}
+      }
+    },
+    "pc": {
+      "label": "PC (amd64)",
+      "output": "1920x1080",
+      "source": "built-in benchmark, native viewer, Qt 6.12, 2026-12: an amd64 PC with an Intel Iris Xe GPU decoding through VA-API (every clip VA-API, every verdict smooth). A PC without VA-API decodes in software and is not covered by these figures.",
+      "tests": {
+        "video.h264_720p30": {"fps": 29.9, "cpu_cores": 0.05, "path": "vaapi", "verdict": "smooth"},
+        "video.h264_1080p30": {"fps": 30.0, "cpu_cores": 0.06, "path": "vaapi", "verdict": "smooth"},
+        "video.h264_1080p60": {"fps": 60.0, "cpu_cores": 0.11, "path": "vaapi", "verdict": "smooth"},
+        "video.h264_2160p30": {"fps": 29.9, "cpu_cores": 0.09, "path": "vaapi", "verdict": "smooth"},
+        "video.hevc_1080p30": {"fps": 29.9, "cpu_cores": 0.06, "path": "vaapi", "verdict": "smooth"},
+        "video.vp9_1080p30": {"fps": 29.9, "cpu_cores": 0.11, "path": "vaapi", "verdict": "smooth"},
+        "video.av1_1080p30": {"fps": 29.9, "cpu_cores": 0.05, "path": "vaapi", "verdict": "smooth"},
+        "graphics.scene": {"fps": 60.3, "cpu_cores": 0.08, "verdict": "smooth"},
+        "graphics.ticker": {"fps": 60.2, "cpu_cores": 0.11, "verdict": "smooth"},
+        "graphics.split4": {"fps": 60.0, "cpu_cores": 0.1, "verdict": "smooth"}
+      }
+    }
+  }
+}

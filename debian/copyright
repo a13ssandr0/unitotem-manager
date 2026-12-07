@@ -7,6 +7,12 @@ Files: *
 Copyright: 2022-2026 Alessandro Campolo
 License: GPL-3+
 
+Files: usr/share/unitotem-bench/clips/* (package unitotem-bench-data, generated at build time)
+Copyright: 2026 Alessandro Campolo
+Comment: Synthetic output of the FFmpeg `mandelbrot` test source (lavfi), encoded by tools/bench/make-clips.sh during the
+ build. No third-party content.
+License: GPL-3+
+
 Files: manager/static/assets/*
 Copyright: Evan You and Vue contributors (vue, vue-router, pinia)
            Vuetify, LLC and contributors (vuetify)

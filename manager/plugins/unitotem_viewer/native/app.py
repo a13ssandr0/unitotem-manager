@@ -30,6 +30,7 @@ from ..cdp import Cdp, _WINDOW_RE
 from ..language import default_language
 from ..splash import show_splashes
 from . import outputs, pdf, platform, protocol, textitem, webengine
+from .bench import BenchRunner
 from .identify import first_boot_extra, system_info
 from .screensaver import ScreensaverController
 from .windows import APP_ID, PRESENT_MS, NativeWindow
@@ -173,6 +174,8 @@ class NativeViewerApp:
         self.client = protocol.ProtocolClient(manager_url, instance_id, self.hostname, self._on_command)
         self._saver = ScreensaverController(self._call_qt, self._state_of)
         self.outputs = outputs.OutputTracker(self.qt_app, self._open_window_for_screen, self._on_screen_removed)
+
+        self.bench = BenchRunner(self)
 
         for screen in self.outputs.screens():
             self._open_window_for_screen(screen)

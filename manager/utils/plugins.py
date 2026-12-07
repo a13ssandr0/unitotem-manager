@@ -72,6 +72,8 @@ class Plugin:
     request_quit: Optional[Callable[[], None]] = None
     # Extra facts the core may ask for: audio_outputs() -> list of {'name', 'description'}
     audio_outputs: Optional[Callable[[], list[dict]]] = None
+    # The viewer's benchmark hook: bench() returns the hook object (start, abort, available) or None
+    bench: Optional[Callable[[], Any]] = None
 
 
 loaded: list[Plugin] = []
