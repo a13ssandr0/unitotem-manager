@@ -25,10 +25,12 @@ declare module 'vue-router/auto-routes' {
     '/scheduler': RouteRecordInfo<'/scheduler', '/scheduler', Record<never, never>, Record<never, never>>,
     '/settings/audio': RouteRecordInfo<'/settings/audio', '/settings/audio', Record<never, never>, Record<never, never>>,
     '/settings/backup': RouteRecordInfo<'/settings/backup', '/settings/backup', Record<never, never>, Record<never, never>>,
+    '/settings/benchmark': RouteRecordInfo<'/settings/benchmark', '/settings/benchmark', Record<never, never>, Record<never, never>>,
     '/settings/datetime': RouteRecordInfo<'/settings/datetime', '/settings/datetime', Record<never, never>, Record<never, never>>,
     '/settings/display': RouteRecordInfo<'/settings/display', '/settings/display', Record<never, never>, Record<never, never>>,
     '/settings/network': RouteRecordInfo<'/settings/network', '/settings/network', Record<never, never>, Record<never, never>>,
     '/settings/remote': RouteRecordInfo<'/settings/remote', '/settings/remote', Record<never, never>, Record<never, never>>,
+    '/settings/telemetry': RouteRecordInfo<'/settings/telemetry', '/settings/telemetry', Record<never, never>, Record<never, never>>,
     '/settings/timers': RouteRecordInfo<'/settings/timers', '/settings/timers', Record<never, never>, Record<never, never>>,
     '/settings/updates': RouteRecordInfo<'/settings/updates', '/settings/updates', Record<never, never>, Record<never, never>>,
     '/settings/users': RouteRecordInfo<'/settings/users', '/settings/users', Record<never, never>, Record<never, never>>,
@@ -75,6 +77,10 @@ declare module 'vue-router/auto-routes' {
       routes: '/settings/backup'
       views: never
     }
+    'src/pages/settings/benchmark.vue': {
+      routes: '/settings/benchmark'
+      views: never
+    }
     'src/pages/settings/datetime.vue': {
       routes: '/settings/datetime'
       views: never
@@ -89,6 +95,10 @@ declare module 'vue-router/auto-routes' {
     }
     'src/pages/settings/remote.vue': {
       routes: '/settings/remote'
+      views: never
+    }
+    'src/pages/settings/telemetry.vue': {
+      routes: '/settings/telemetry'
       views: never
     }
     'src/pages/settings/timers.vue': {

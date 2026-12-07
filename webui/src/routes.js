@@ -53,6 +53,11 @@ const routes = [
             component: () => import('@/pages/settings/updates.vue'),
           },
           {
+            path: 'telemetry',
+            name: 'Usage data',
+            component: () => import('@/pages/settings/telemetry.vue'),
+          },
+          {
             path: 'backup',
             name: 'Backup and restore',
             component: () => import('@/pages/settings/backup.vue'),

@@ -92,6 +92,20 @@ export interface Api {
       /** `device` None means the default one. Volume is a 0.0-1.0 level: values outside it are clamped; NaN, infinity and [requires: audio] */
       set_volume: ApiCall<{ volume: number; device?: null | string }>
     }
+    Benchmark: {
+      /** Stop the running benchmark; the report keeps what was measured. [requires: admin] */
+      abort: ApiCall<Record<string, never>>
+      /** Delete a stored report. [requires: admin] */
+      delete: ApiCall<{ id: string }>
+      /** A stored report (the last one when `id` is empty). [requires: admin] */
+      report: ApiCall<{ id?: string }>
+      /** The stored reports, newest first. [requires: admin] */
+      reports: ApiCall<Record<string, never>>
+      /** Start a benchmark of at most `budget_s` seconds (30 to 600); the answer says why it was refused. [requires: admin] */
+      start: ApiCall<{ budget_s?: number }>
+      /** What can be run now, the progress of a run, the last report and the stored ones. [requires: admin] */
+      status: ApiCall<Record<string, never>>
+    }
     DateTime: {
       /** [requires: admin] */
       set_ntp: ApiCall<{ enabled: boolean }>
@@ -126,12 +140,12 @@ export interface Api {
         probe: ApiCall<{ name?: null | string }>
         /** Every output with the mechanisms available on it, its configuration and what the last probe found. [requires: audio, power] */
         screens: ApiCall<Record<string, never>>
+        /** Set the brightness in percent (a backlight never goes below 1). Only the newest value of a drag is written; the [requires: power] */
+        set_brightness: ApiCall<{ name: string; brightness: number }>
         /** Select the input of a monitor over DDC/CI, among the values it advertises. [requires: admin] */
         set_input: ApiCall<{ name: string; source: number }>
         /** [requires: audio] */
         set_mute: ApiCall<{ name: string; mute: boolean }>
-        /** Set the brightness in percent (a backlight never goes below 1). Only the newest value of a drag is written; the [requires: power] */
-        set_brightness: ApiCall<{ name: string; brightness: number }>
         /** Switch a monitor 'on' or 'off' with one mechanism, or 'auto' to try them in order. [requires: power] */
         set_power: ApiCall<{ name: string; state: string; mechanism?: string }>
         /** The speaker volume of a monitor over DDC/CI, 0 to 100. [requires: audio] */
@@ -178,9 +192,9 @@ export interface Api {
     }
     Firmware: {
       /** [requires: admin] */
-      apply: ApiCall<{ files?: boolean; eeprom?: boolean }>
+      apply: ApiCall<{ files?: boolean; eeprom?: boolean; restart?: boolean }>
       /** [requires: admin] */
-      check: ApiCall<Record<string, never>>
+      check: ApiCall<{ source?: string }>
       /** [requires: admin] */
       status: ApiCall<Record<string, never>>
     }
@@ -189,6 +203,8 @@ export interface Api {
       activate_connection: ApiCall<{ conn_path: string; dev_path: string }>
       /** List active connections with state. [requires: admin] */
       active_connections: ApiCall<Record<string, never>>
+      /** Set the IPv4 of a wired interface (automatic or manual) with a profile of its own and connect it with that profile. [requires: admin] */
+      configure_interface: ApiCall<{ interface: string; ip_method?: string; ip_address?: null | string; prefix_len?: number; gateway?: null | string; dns?: (any)[] | null }>
       /** Add (or update) a WiFi profile and immediately activate it. [requires: admin] */
       connect_wifi: ApiCall<{ ssid: string; device: string; password?: null | string; bssid?: null | string; ip_method?: string; ip_address?: null | string; prefix_len?: number; gateway?: null | string; dns?: (any)[] | null }>
       /** Return full (unpacked) settings for one connection. [requires: admin] */
@@ -208,6 +224,8 @@ export interface Api {
       /** [requires: admin] */
       has_wireless: ApiCall<Record<string, never>>
       hostname: ApiCall<Record<string, never>>
+      /** The IPv4 setting of a wired interface (its own profile's, or automatic): what the settings dialog starts from. [requires: admin] */
+      interface_config: ApiCall<{ interface: string }>
       /** [requires: admin] */
       set_hostname: ApiCall<{ hostname: string }>
       /** [requires: admin] */
@@ -266,6 +284,14 @@ export interface Api {
       set_user_permissions: ApiCall<{ username: string; perms: ("scheduler" | "power" | "audio" | "admin")[] }>
       /** [requires: admin] */
       users: ApiCall<Record<string, never>>
+    }
+    Telemetry: {
+      /** The exact text of the next report. [requires: admin] */
+      payload: ApiCall<Record<string, never>>
+      /** Share (true) or do not share (false); the change reaches every administrator page at once. [requires: admin] */
+      set_choice: ApiCall<{ share: boolean }>
+      /** Whether the node shares anonymous statistics: null until the administrator chose. */
+      status: ApiCall<Record<string, never>>
     }
     Timers: {
       /** Every field of the schedule is required: a missing one would otherwise mean '*'. [requires: admin] */

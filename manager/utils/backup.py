@@ -210,6 +210,25 @@ def _reset_security():
     security_settings.save()
 
 
+# ── usage statistics (the choice only: what waits to be sent stays on the node) ──
+
+def _export_telemetry():
+    from utils.models.telemetry import telemetry_settings
+    return {'choice': telemetry_settings.choice}
+
+
+async def _restore_telemetry(data, _version):
+    from api.telemetry import telemetry
+    if not isinstance(data, dict) or not (data.get('choice') is None or isinstance(data.get('choice'), bool)):
+        raise ValueError('The usage statistics choice is not true, false or empty')
+    await telemetry.set_choice(data.get('choice'))
+
+
+async def _reset_telemetry():
+    from api.telemetry import telemetry
+    await telemetry.set_choice(None)
+
+
 # ── pairing with other nodes (the keys and certificates exchanged at pairing time) ──
 
 def _export_remote():
@@ -325,6 +344,7 @@ CORE_PARTS = [
     BackupPart('layouts', 'Window layouts (area and panes)', _export_layouts, _restore_layouts, _reset_layouts),
     BackupPart('users', 'Users', _export_users, _restore_users, _reset_users),
     BackupPart('security', 'Security settings', _export_security, _restore_security, _reset_security),
+    BackupPart('telemetry', 'Usage statistics choice', _export_telemetry, _restore_telemetry, _reset_telemetry),
     BackupPart('remote', 'Pairing and certificates', _export_remote, _restore_remote, _reset_remote),
     BackupPart('ticker', 'News ticker (RSS sources)', _export_ticker, _restore_ticker, _reset_ticker),
     BackupPart('uploads', 'Uploaded files', None, None, _reset_files, _export_files, _restore_files,

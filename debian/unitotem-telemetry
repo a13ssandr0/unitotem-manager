@@ -1,0 +1,10 @@
+#!/usr/bin/python3 -I
+"""Prints the next usage report of this node (see /usr/share/unitotem-manager/utils/telemetry/cli.py)."""
+import sys
+
+MANAGER_DIR = '/usr/share/unitotem-manager'     # where unitotem-manager installs its modules (debian/rules)
+sys.path.insert(0, MANAGER_DIR)
+
+from utils.telemetry.cli import main  # noqa: E402
+
+raise SystemExit(main())

@@ -26,6 +26,7 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     ScreenControl: typeof import('./src/components/ScreenControl.vue')['default']
     SuspendDialog: typeof import('./src/components/SuspendDialog.vue')['default']
+    TelemetryChoice: typeof import('./src/components/TelemetryChoice.vue')['default']
     TerminalWindow: typeof import('./src/components/TerminalWindow.vue')['default']
     TickerSettings: typeof import('./src/components/TickerSettings.vue')['default']
     TickerSources: typeof import('./src/components/TickerSources.vue')['default']

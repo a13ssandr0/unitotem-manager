@@ -339,6 +339,10 @@ notifications.bind(loop, _push_notifications)
 from api.ticker import start as _start_ticker  # noqa: E402
 _start_ticker(loop)
 
+# The weekly usage report (nothing leaves before the administrator chose to share) and the error-signature hooks
+from api.telemetry import start as _start_telemetry  # noqa: E402
+_start_telemetry(loop)
+
 for _plugin, hook in plugins.each('on_startup'):
     hook(loop)
 

@@ -9,12 +9,12 @@ import asyncio
 from platform import freedesktop_os_release as os_release
 from socket import gethostname     # not platform.node(): it is cached and would keep the old name after a change
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from loguru import logger
 from pydantic import BaseModel, Field
 
-from routers.login import LOGMAN, session_cookie
+from routers.login import LOGMAN, require_perm, session_cookie
 from templates import get_vite_assets, is_vite_dev, load_vite_manifest, templates
 from utils import first_access, osusers, passwords, release
 from utils.models.user import user_manager
@@ -77,3 +77,16 @@ async def setup(data: SetupRequest):
     response = JSONResponse({'ok': True})
     session_cookie(response, data.username, remember=True)
     return response
+
+
+class TelemetryChoice(BaseModel):
+    share: bool
+
+
+@router.post('/setup/telemetry')
+async def setup_telemetry(data: TelemetryChoice, _user=Depends(require_perm('admin'))):
+    """The usage-statistics answer of the first-access page, given by the administrator just created."""
+    from api.telemetry import telemetry
+    await telemetry.set_choice(data.share)
+    logger.info('Usage statistics {} (first access)', 'shared' if data.share else 'not shared')
+    return JSONResponse({'ok': True})

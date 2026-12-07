@@ -55,6 +55,8 @@ override_dh_auto_install-indep:
 	install -D -m 755 debian/unitotem-manager.sh debian/unitotem-manager/usr/sbin/unitotem-manager
 	# first access: login shell of root and sshd ForceCommand while no administrator exists
 	install -D -m 755 debian/unitotem-first-admin debian/unitotem-manager/usr/sbin/unitotem-first-admin
+	# what the node would report as usage statistics
+	install -D -m 755 debian/unitotem-telemetry debian/unitotem-manager/usr/sbin/unitotem-telemetry
 	# benchmark clips: synthetic, generated here from FFmpeg's mandelbrot source (tools/bench/make-clips.sh)
 	install -d debian/unitotem-bench-data/usr/share/unitotem-bench/clips
 	bash tools/bench/make-clips.sh debian/unitotem-bench-data/usr/share/unitotem-bench/clips

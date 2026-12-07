@@ -123,6 +123,12 @@
       <span class="error-snack-text">{{ errorText }}</span>
     </v-snackbar>
 
+    <v-dialog :model-value="askTelemetry" persistent max-width="440">
+      <v-card class="pa-4 rounded-lg">
+        <TelemetryChoice @choose="share => api.Settings.Telemetry.set_choice({share})"></TelemetryChoice>
+      </v-card>
+    </v-dialog>
+
     <v-dialog :model-value="showReconnect" persistent max-width="400" class="reconnect-dialog">
       <v-card class="pa-4 d-flex align-center">
         <v-progress-circular indeterminate color="primary" size="64" class="mt-4"></v-progress-circular>
@@ -144,6 +150,8 @@ import SuspendDialog from '@/components/SuspendDialog.vue'
 import NavProgress from '@/components/NavProgress.vue'
 import NotificationMenu from '@/components/NotificationMenu.vue'
 import NotificationToasts from '@/components/NotificationToasts.vue'
+import TelemetryChoice from '@/components/TelemetryChoice.vue'
+import {needsChoice} from '@/telemetry-core'
 import {api, attach, canCall, dispatch, initialCommands, loadSchema, notifyOpen, send} from '@/api'
 
 // Window event carrying the error message of a failed command (its `detail` is the message; see onApiError in the pages)
@@ -221,6 +229,7 @@ const tabs = ref([
   {id: 'datetime', name: 'Date and time', icon: 'mdi-clock-outline', needs: 'Settings/DateTime/status'},
   {id: 'network', name: 'Network', icon: 'mdi-ethernet', needs: 'Settings/Network/devices'},
   {id: 'updates', name: 'Updates', icon: 'mdi-update', needs: 'Settings/Update/status'},
+  {id: 'telemetry', name: 'Usage data', icon: 'mdi-chart-line', needs: 'Settings/Telemetry/payload'},
   {id: 'backup', name: 'Backup and restore', icon: 'mdi-history', needs: 'Settings/Security/users'},
   {id: 'benchmark', name: 'Benchmark', icon: 'mdi-speedometer', needs: 'Settings/Benchmark/status'},
 ])
@@ -232,6 +241,11 @@ const vncOpen = ref(false)
 const updateInfo = api.Settings.Update.availability.use({pick: 'availability', init: hasNode})
 
 const allowed = (needs) => canCall(needs, logged_user.value)
+
+// Nobody has answered the usage-statistics question yet: an administrator must, before using the pages. The server
+// pushes the answer to every administrator page, which closes the question at once.
+const telemetry = api.Settings.Telemetry.status.use({initial: null})
+const askTelemetry = computed(() => needsChoice(telemetry.value, logged_user.value))
 const visibleTabs = computed(() => tabs.value.filter(tab => allowed(tab.needs)))
 
 // The first page the user may open, for when they land on one they may not (a bookmark, a typed address)

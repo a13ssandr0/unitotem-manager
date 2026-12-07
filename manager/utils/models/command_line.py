@@ -22,6 +22,8 @@ class CommandLineArgs(BaseSettings, cli_parse_args=True, frozen=True):
     assets_file: Path = Path('/etc/unitotem/assets.json')
     users_file: Path = Path('/etc/unitotem/users.json')
     remote_file: Path = Path('/etc/unitotem/remote.json')
+    # Where the weekly usage report goes once the administrator agreed to share it (https URL); empty: nothing is sent
+    telemetry_url: str = ''
     envfile: Path = Path('/etc/unitotem/unitotem.env')
     certfile: Path = Path('/etc/ssl/unitotem.pem')
     keyfile: Path = Path('/etc/ssl/unitotem.pem')

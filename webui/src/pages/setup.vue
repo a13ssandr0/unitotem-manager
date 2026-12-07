@@ -5,7 +5,7 @@
         <v-row align="center" justify="center" class="text-center">
           <v-col cols="12">
             <h1 class="text-h4 mb-10" style="max-width:520px; margin: 0 auto;">Welcome to UniTotem</h1>
-            <v-card class="elevation-12 pa-4 d-inline-block text-left" width="520" max-width="100%" rounded="lg">
+            <v-card class="elevation-12 pa-4 d-inline-block text-left" style="width: min(520px, 100%)" rounded="lg">
               <v-card-title>{{ hostname }} - {{ ip_addr }}</v-card-title>
               <v-card-subtitle class="mb-4">{{ os_vers }}</v-card-subtitle>
 
@@ -13,7 +13,10 @@
                 <v-alert type="success" variant="tonal" class="mb-4">
                   The device is ready. You are the administrator <b>{{ username }}</b>.
                 </v-alert>
-                <v-btn color="primary" block size="large" variant="elevated" @click="goHome">Continue</v-btn>
+                <TelemetryChoice :busy="busy" @choose="choose"></TelemetryChoice>
+                <v-alert v-if="errors.length" type="error" variant="tonal" density="compact" class="mt-4">
+                  <div v-for="error in errors" :key="error">{{ error }}</div>
+                </v-alert>
               </v-card-text>
 
               <v-card-text v-else>
@@ -50,6 +53,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import PasswordChecklist from '@/components/PasswordChecklist.vue'
+import TelemetryChoice from '@/components/TelemetryChoice.vue'
 
 const state = window.__INITIAL_STATE__
 const hostname = ref(state.hostname)
@@ -108,6 +112,29 @@ async function submit() {
 }
 
 const goHome = () => { window.location.href = '/' }
+
+// The usage-statistics answer, asked right after the account exists (the session cookie is already set)
+async function choose(share) {
+  errors.value = []
+  busy.value = true
+  try {
+    const response = await fetch('/setup/telemetry', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ share }),
+    })
+    if (response.ok) {
+      goHome()
+      return
+    }
+    errors.value = ['The answer was not saved, try again']
+  } catch (err) {
+    errors.value = ['Cannot reach the device']
+  } finally {
+    busy.value = false
+  }
+}
 
 onMounted(() => {
   document.title = hostname.value + ' - UniTotem Setup'
