@@ -8,7 +8,9 @@ if [ "$1" = configure ]; then
     if command -v plymouth-set-default-theme >/dev/null; then
         plymouth-set-default-theme unitotem || true
     fi
-    if command -v update-initramfs >/dev/null; then
+    # A running A/B system (kernel command line unitotem.slot=a|b) cannot write its firmware partition, and the update system builds the
+    # slot's initramfs in the image: only other systems regenerate it here.
+    if ! grep -Eqw 'unitotem\.slot=[ab]' "${DPKG_ROOT:-}/proc/cmdline" 2>/dev/null && command -v update-initramfs >/dev/null; then
         update-initramfs -u || true
     fi
 fi

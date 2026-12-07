@@ -1,3 +1,9 @@
+unitotem-manager (2026.12~dev14) stable; urgency=medium
+
+  * Native viewer in the image (own Qt 6.12 packages, PDF stack, keyboard layouts); theme skips update-initramfs on A/B
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Mon, 07 Dec 2026 19:00:00 +0100
+
 unitotem-manager (2026.12~dev12) stable; urgency=medium
 
   * Native viewer: keyboard layouts, PDF stack dependencies

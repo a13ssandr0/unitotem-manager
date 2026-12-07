@@ -1,3 +1,7 @@
 Tests: unit
 Depends: @, python3-pytest
 Restrictions: needs-root, allow-stderr
+
+Tests: plymouth-initramfs
+Depends: @
+Restrictions: allow-stderr

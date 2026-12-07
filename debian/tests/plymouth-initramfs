@@ -1,0 +1,43 @@
+#!/bin/sh
+# plymouth-theme-unitotem maintainer scripts: update-initramfs runs everywhere except on a running A/B system.
+# Fake root: DPKG_ROOT/proc/cmdline, stub commands first in PATH; nothing outside the temporary directory is touched.
+set -eu
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="${PLYMOUTH_SCRIPTS:-$HERE/..}"
+T="$(mktemp -d)"
+trap 'rm -rf -- "$T"' EXIT
+mkdir -p "$T/bin" "$T/root/proc"
+for c in update-initramfs update-alternatives plymouth-set-default-theme; do
+    rc='0'; [ "$c" = update-initramfs ] && rc='${STUB_RC:-0}'
+    printf '#!/bin/sh\necho "%s $*" >> "$STUB_LOG"\nexit "%s"\n' "$c" "$rc" > "$T/bin/$c"
+    chmod 755 "$T/bin/$c"
+done
+fail=0
+# run SCRIPT ARGS...: prints the commands the stubs saw
+run() {
+    : > "$T/log"
+    STUB_LOG="$T/log" PATH="$T/bin:$PATH" DPKG_ROOT="$T/root" sh "$SRC/$1" "$2" > /dev/null
+    cat "$T/log"
+}
+expect() { # description script arg cmdline wants_initramfs
+    printf '%s\n' "$4" > "$T/root/proc/cmdline"
+    out="$(run "$2" "$3")"
+    if printf '%s\n' "$out" | grep -q '^update-initramfs -u$'; then got=yes; else got=no; fi
+    if [ "$got" = "$5" ]; then echo "PASS: $1"; else echo "FAIL: $1 (update-initramfs: $got, wanted $5)"; fail=1; fi
+}
+expect "postinst on a running A/B system (slot a) skips it"       plymouth-theme-unitotem.postinst configure "root=LABEL=ROOT_A ro quiet unitotem.slot=a" no
+expect "postinst on a running A/B system (slot b) skips it"       plymouth-theme-unitotem.postinst configure "root=LABEL=ROOT_B ro unitotem.slot=b splash" no
+expect "postinst on another system runs it"                       plymouth-theme-unitotem.postinst configure "root=/dev/sda1 ro quiet splash" yes
+expect "postinst in a build chroot (no unitotem.slot) runs it"    plymouth-theme-unitotem.postinst configure "" yes
+expect "postinst ignores a look-alike token"                      plymouth-theme-unitotem.postinst configure "xunitotem.slot=a unitotem.slot=ab" yes
+expect "prerm remove on a running A/B system skips it"            plymouth-theme-unitotem.prerm remove "ro unitotem.slot=a" no
+expect "prerm remove on another system runs it"                   plymouth-theme-unitotem.prerm remove "ro quiet" yes
+expect "prerm upgrade never runs it"                              plymouth-theme-unitotem.prerm upgrade "ro quiet" no
+# a failing update-initramfs never fails the script
+printf 'ro quiet\n' > "$T/root/proc/cmdline"
+if STUB_RC=1 STUB_LOG="$T/log" PATH="$T/bin:$PATH" DPKG_ROOT="$T/root" sh "$SRC/plymouth-theme-unitotem.postinst" configure >/dev/null 2>&1; then
+    echo "PASS: postinst succeeds when update-initramfs fails"
+else
+    echo "FAIL: postinst fails when update-initramfs fails"; fail=1
+fi
+exit "$fail"
