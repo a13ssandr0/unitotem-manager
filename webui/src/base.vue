@@ -362,3 +362,13 @@ onUnmounted(() => {
   white-space: pre-line;
 }
 </style>
+
+<style>
+/* Touch screens: controls at least 40 px, text at least 12 px (Vuetify's dense sizes are 28-36 px and 8.75-10.5 px) */
+@media (pointer: coarse) {
+  .v-btn { min-height: 40px; }
+  .v-btn--icon { min-width: 40px !important; }
+  .v-selection-control .v-selection-control__input { min-width: 40px; min-height: 40px; }
+  .text-caption, .v-chip, .v-btn--size-small, .v-btn--size-x-small { font-size: 12px !important; }
+}
+</style>
