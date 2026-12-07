@@ -80,6 +80,8 @@ def run_gui(on_quit) -> bool:
 
     _app = WebviewApp(manager_url=f'wss://localhost:{cmdargs.port_secure}/remote', instance_id='local-webview')
     _app.qt_app.aboutToQuit.connect(lambda: on_quit(from_gui=True))   # Qt quit -> shutdown of the whole program
+    if _quit_requested:                             # the stop arrived while the windows were being built: the loop ends at once
+        _app.request_quit()
     logger.info('Starting the local viewer')
     _app.run()                                      # blocks until request_quit()
     if not _quit_requested:

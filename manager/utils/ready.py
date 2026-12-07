@@ -13,6 +13,7 @@ from sdnotify import SystemdNotifier
 _notifier = SystemdNotifier()
 _lock = threading.Lock()
 _sent = False
+_stopping = False
 
 
 def ready(reason: str = ''):
@@ -23,3 +24,13 @@ def ready(reason: str = ''):
         _sent = True
     _notifier.notify('READY=1')
     logger.info('Service ready{}', f' ({reason})' if reason else '')
+
+
+def stopping():
+    """Tells systemd the service has begun to stop (`STOPPING=1`, systemd.service(5) for Type=notify), once."""
+    global _stopping
+    with _lock:
+        if _stopping:
+            return
+        _stopping = True
+    _notifier.notify('STOPPING=1')

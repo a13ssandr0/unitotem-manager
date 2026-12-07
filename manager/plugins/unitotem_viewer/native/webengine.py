@@ -133,3 +133,14 @@ def shared_profile(profile_dir: str = '', cache_dir: str = ''):
         profile.downloadRequested.connect(lambda download: download.cancel())
         _shared['profile'] = profile
     return profile
+
+
+def release_profile() -> None:
+    """Destroys the shared profile. Qt requires it to outlive every view and page and to go before the application object: the caller
+    deletes the windows first. Left to the interpreter's exit, the profile is destroyed before the views and the `profile` binding of
+    a web view then calls `setProfile` on a deleted object (SIGSEGV in `QQuickWebEngineView::setProfile`)."""
+    profile = _shared.pop('profile', None)
+    if profile is not None:
+        from shiboken6 import delete, isValid
+        if isValid(profile):
+            delete(profile)

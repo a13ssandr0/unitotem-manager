@@ -18,7 +18,7 @@ import threading
 from typing import Any, Callable, Optional
 
 from loguru import logger
-from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
@@ -29,7 +29,7 @@ from ..boot import stop_boot_splash
 from ..cdp import Cdp, _WINDOW_RE
 from ..language import default_language
 from ..splash import show_splashes
-from . import outputs, pdf, platform, protocol, textitem
+from . import outputs, pdf, platform, protocol, textitem, webengine
 from .identify import first_boot_extra, system_info
 from .screensaver import ScreensaverController
 from .windows import APP_ID, PRESENT_MS, NativeWindow
@@ -458,7 +458,27 @@ class NativeViewerApp:
         sigcheck.start(200)
         code = self.qt_app.exec()
         self.client.stop()
+        self.shutdown()
         return code
+
+    def shutdown(self):
+        """Orderly teardown after the event loop ended: windows (and with them every web view and scene) first, then the shared web
+        profile, before the application object. Leaving it to the interpreter's exit destroys objects in no fixed order."""
+        self._geometry_timer.stop()
+        self._close_splashes()
+        for window_id in list(self.windows):
+            self._close_window(window_id)
+        self._flush_deletions()
+        self.windows.clear()
+        self._screen_windows.clear()
+        webengine.release_profile()
+        self._flush_deletions()
+
+    def _flush_deletions(self):
+        """Runs the deferred deletions and the events they queue (the web engine hands pages back to its own threads)."""
+        for _ in range(5):
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.qt_app.processEvents()
 
     def request_quit(self):
         """Thread safe: asks Qt's loop to return (the only way it ever does, quitOnLastWindowClosed is off)."""

@@ -226,6 +226,7 @@ logger.debug('Got event loop {}', id(loop))
 async def _shutdown():
     if not SHUTDOWN_EVENT.is_set():
         SHUTDOWN_EVENT.set()
+        ready.stopping()
         try:
             await asyncio.wait_for(remote_service.stop(), 5)
         except Exception:
