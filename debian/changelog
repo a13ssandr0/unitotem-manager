@@ -1,3 +1,9 @@
+unitotem-manager (2026.12~dev16) stable; urgency=medium
+
+  * Image: apt works on the amd64 image (DKMS, kernel headers and compilers purged with apt, NVIDIA modules in unitotem-nvidia-modules); Pi firmware extras moved under /usr/share/unitotem
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Tue, 08 Dec 2026 11:00:00 +0100
+
 unitotem-manager (2026.12~dev15) stable; urgency=medium
 
   * CEF removed; benchmark, usage statistics opt-in, orderly shutdown, ticker follows the playlist permission
