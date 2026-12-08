@@ -192,7 +192,7 @@ async def test_notification_after_repeated_failures_once_and_resolved_on_recover
 
 
 @aio
-async def test_failure_notification_is_for_admins_only(store, clock):
+async def test_failure_notification_is_for_scheduler_users_and_admins(store, clock):
     fake = Fake()
     fake.script['http://a/rss'] = [fetcher.FetchError('x')]
     service = TickerService(store, fetch=fake, clock=clock)
@@ -202,7 +202,8 @@ async def test_failure_notification_is_for_admins_only(store, clock):
     service.poke()
     await settle()
     assert len(notifications.snapshot(['admin'])) == 1
-    assert notifications.snapshot(['scheduler']) == []
+    assert len(notifications.snapshot(['scheduler'])) == 1
+    assert notifications.snapshot(['audio', 'power']) == []
     await stop(service, task)
 
 

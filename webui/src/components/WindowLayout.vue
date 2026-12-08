@@ -3,7 +3,7 @@
   is divided into panes, each with its own playlist. Drawn as a preview of the window; the area is dragged and resized there (or
   typed in), the splitters between panes are dragged, and the panes are listed below with their playlist, split and close
   buttons. Everything the server accepts is pushed back to every page (Viewers/layout), so what is drawn is always what the
-  window shows. `canEdit` is the administrator's: without it only the playlists of the panes can be changed.
+  window shows. `canEdit` is the administrator's: without it only the playlists of the panes can be changed. `canTicker` shows the RSS ticker of the window (the permission of the playlists).
 -->
 <template>
   <v-card variant="outlined" class="window-layout">
@@ -68,7 +68,7 @@
                  :disabled="leafIds.length < 2" :data-test="'close-' + id" @click="close(id)"/>
         </template>
       </div>
-      <div v-if="canEdit" class="mt-4">
+      <div v-if="canTicker" class="mt-4">
         <div class="text-caption font-weight-medium mb-1">RSS ticker (news crawl and clock bar)</div>
         <TickerSettings :viewer-id="win.viewer_id" :window-id="win.window_id"/>
       </div>
@@ -86,6 +86,7 @@ const props = defineProps({
   win: {type: Object, required: true},          // viewer_id, window_id, width, height, orientation, layout: {area, tree, main, panes}
   playlists: {type: Array, default: () => []},
   canEdit: {type: Boolean, default: false},
+  canTicker: {type: Boolean, default: false},   // the ticker of the window follows the playlist permission
 })
 
 const preview = ref(null)

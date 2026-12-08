@@ -329,23 +329,23 @@ export interface Api {
     }
   }
   Ticker: {
-    /** Adds an RSS/Atom feed (http or https). `interval` is in seconds (60 to 86400). [requires: admin] */
+    /** Adds an RSS/Atom feed (http or https). `interval` is in seconds (60 to 86400). [requires: scheduler] */
     add_source: ApiCall<{ url: string; name?: string; interval?: number; enabled?: boolean }>
-    /** [requires: admin] */
+    /** [requires: scheduler] */
     delete_source: ApiCall<{ id: string }>
-    /** Changes a source; what is left out stays as it is. A new address is fetched at once. [requires: admin] */
+    /** Changes a source; what is left out stays as it is. A new address is fetched at once. [requires: scheduler] */
     edit_source: ApiCall<{ id: string; url?: null | string; name?: null | string; interval?: null | number; enabled?: boolean | null }>
-    /** Turns a source on or off without forgetting it. [requires: admin] */
+    /** Turns a source on or off without forgetting it. [requires: scheduler] */
     enable_source: ApiCall<{ id: string; enabled: boolean }>
-    /** Fetches one source (or all of them) now instead of at their next time. [requires: admin] */
+    /** Fetches one source (or all of them) now instead of at their next time. [requires: scheduler] */
     fetch_now: ApiCall<{ id?: null | string }>
-    /** The merged list, newest first (what the bars select from). [requires: admin] */
+    /** The merged list, newest first (what the bars select from). [requires: scheduler] */
     preview: ApiCall<Record<string, never>>
-    /** Sets the bar of a window (see TickerSettings); numbers are clamped, anything else wrong is refused and nothing changes. [requires: admin] */
+    /** Sets the bar of a window (see TickerSettings); numbers are clamped, anything else wrong is refused and nothing changes. [requires: scheduler] */
     set_settings: ApiCall<{ viewer_id: string; window_id: number; settings: any }>
-    /** The bar of a window. [requires: admin] */
+    /** The bar of a window. [requires: scheduler] */
     settings: ApiCall<{ viewer_id: string; window_id: number }>
-    /** The news sources with their state (last result, items, error). [requires: admin] */
+    /** The news sources with their state (last result, items, error). [requires: scheduler] */
     sources: ApiCall<Record<string, never>>
   }
   Viewers: {

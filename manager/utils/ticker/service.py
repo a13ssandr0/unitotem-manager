@@ -5,7 +5,7 @@ It sleeps until the earliest `next_due` of an enabled source (or until somebody 
 enabled, a "fetch now" was asked, the node was told to stop), fetches what is due (a few at a time, each source in
 isolation: a failure of one is recorded and never reaches the others), and tells its listeners only what changed:
 `on_items(merged)` when the merged list is different, `on_status()` when a source's state is. A source that keeps
-failing raises ONE notification for the administrators (after two failures in a row: a blip is not news) which is
+failing raises ONE notification for the users who manage the ticker (scheduler permission) (after two failures in a row: a blip is not news) which is
 resolved by the first success.
 """
 from __future__ import annotations
@@ -161,7 +161,7 @@ class TickerService:
         logger.warning('News source {} failed ({}): {}', source.label, st.fails, error)
         if st.fails >= FAILS_BEFORE_NOTIFYING:
             notifications.notify(notification_key(source.id), 'warning', f'News feed not available: {source.label}',
-                                 error, source='ticker', audience='admin', link='/viewers')
+                                 error, source='ticker', audience='scheduler', link='/viewers')
 
     # ── telling the listeners ────────────────────────────────────────────
 

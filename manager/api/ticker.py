@@ -1,9 +1,9 @@
 """
-`Ticker/*`: the RSS sources (global) and the bar of each window (per window). All of it is panel configuration: admin.
+`Ticker/*`: the RSS sources (global) and the bar of each window (per window). What a window displays is decided by the
+`scheduler` permission, the same as its playlist: everything here needs it (administrators have it).
 
-Pushes are events: a change of the sources goes to every connected administrator (`Ticker/sources`, the list carries
-addresses that may hold credentials, so it never goes to anybody else), a change of a window's bar goes to that window
-(`SetTicker`, `TickerItems`) and to the administrators (`Ticker/settings`).
+Pushes are events: a change of the sources goes to every connected user with the scheduler permission (`Ticker/sources`),
+a change of a window's bar goes to that window (`SetTicker`, `TickerItems`) and to those users (`Ticker/settings`).
 """
 import asyncio
 import time
@@ -32,19 +32,19 @@ def _first_error(error: ValidationError) -> str:
     return f"{where}: {err['msg'].removeprefix('Value error, ')}" if where else err['msg'].removeprefix('Value error, ')
 
 
-async def _to_admins(target: str, **kwargs):
-    """Only the sessions of administrators (WS.broadcast would reach every logged in user)."""
+async def _to_editors(target: str, **kwargs):
+    """Only the sessions of users who decide what is displayed (WS.broadcast would reach every logged in user)."""
     names = []
     for name, sockets in list(WS.active_users.items()):
         user = user_manager.get_user(name) if sockets else None
-        if user is not None and user.has_perm.admin:
+        if user is not None and user.has_perm.scheduler:
             names.append(name)
     if names:
         await WS.multicast(names, target, **kwargs)
 
 
 async def push_sources():
-    await _to_admins('Ticker/sources', sources=ticker.store().public_sources())
+    await _to_editors('Ticker/sources', sources=ticker.store().public_sources())
 
 
 def _spawn(coro):
@@ -68,12 +68,12 @@ def start(loop: asyncio.AbstractEventLoop):
 class Ticker(WSAPIBase):
     # ── the sources ──────────────────────────────────────────────────────
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     def sources(self):
         """The news sources with their state (last result, items, error)."""
         return WSResponse(sources=ticker.store().public_sources())
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     async def add_source(self, url: str, name: str = '', interval: int = 900, enabled: bool = True):
         """Adds an RSS/Atom feed (http or https). `interval` is in seconds (60 to 86400)."""
         try:
@@ -85,7 +85,7 @@ class Ticker(WSAPIBase):
         ticker.service().source_added(source)
         await push_sources()
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     async def edit_source(self, id: str, url: Optional[str] = None, name: Optional[str] = None,
                           interval: Optional[int] = None, enabled: Optional[bool] = None):
         """Changes a source; what is left out stays as it is. A new address is fetched at once."""
@@ -103,12 +103,12 @@ class Ticker(WSAPIBase):
         await push_sources()
         await ticker.service().items_changed()
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     async def enable_source(self, id: str, enabled: bool):
         """Turns a source on or off without forgetting it."""
         return await self.edit_source(id, enabled=enabled)
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     async def delete_source(self, id: str):
         try:
             ticker.store().delete(id)
@@ -118,12 +118,12 @@ class Ticker(WSAPIBase):
         await push_sources()
         await ticker.service().items_changed()
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     def fetch_now(self, id: Optional[str] = None):
         """Fetches one source (or all of them) now instead of at their next time."""
         ticker.service().fetch_now(id)
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     def preview(self):
         """The merged list, newest first (what the bars select from)."""
         return WSResponse(items=ticker.store().merged(), at=time.time())
@@ -137,7 +137,7 @@ class Ticker(WSAPIBase):
             raise KeyError(f'No window {window_id} on {viewer_id}')
         return window_key(viewer_id, screen_name)
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     def settings(self, viewer_id: str, window_id: int):
         """The bar of a window."""
         try:
@@ -146,7 +146,7 @@ class Ticker(WSAPIBase):
             return WSResponse(error=str(e))
         return WSResponse(viewer_id=viewer_id, window_id=window_id, settings=ticker.windows().get(key).model_dump())
 
-    @UserPerms.requires.admin
+    @UserPerms.requires.scheduler
     async def set_settings(self, viewer_id: str, window_id: int, settings: dict):
         """Sets the bar of a window (see TickerSettings); numbers are clamped, anything else wrong is refused and nothing changes."""
         try:
@@ -159,4 +159,4 @@ class Ticker(WSAPIBase):
         ticker.windows().put(key, new)
         if _vm()._supports_layout(viewer_id):       # an older viewer knows no bar messages
             await push.tell_window(_vm().send_webview_command, viewer_id, window_id, new, ticker.store().merged())
-        await _to_admins('Ticker/settings', viewer_id=viewer_id, window_id=window_id, settings=new.model_dump())
+        await _to_editors('Ticker/settings', viewer_id=viewer_id, window_id=window_id, settings=new.model_dump())

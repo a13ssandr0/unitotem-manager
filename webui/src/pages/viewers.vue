@@ -70,7 +70,7 @@ const detailOpen = computed({get: () => !!selected.value, set: v => { if (!v) se
 
 const currentUser = api.Settings.Security.current_user.use()
 const canAssign = computed(() => canCall('Viewers/assign_playlist', currentUser.value))
-const canTicker = computed(() => !!currentUser.value?.perms && canCall('Ticker/sources', currentUser.value)) // admin only (the RSS ticker)
+const canTicker = computed(() => !!currentUser.value?.perms && canCall('Ticker/sources', currentUser.value)) // the RSS sources: the permission of the playlists
 
 const isAssigned = (playlistId, win) => win.assigned_playlist === playlistId
 // one playlist per window: assigning another one replaces the current one

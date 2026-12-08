@@ -1,6 +1,6 @@
 <!--
   Everything about one window, opened from its name in the Viewers matrix: its sound, how people interact with it, its
-  maintenance, and its layout (area and panes, with the RSS ticker of the window for administrators).
+  maintenance, and its layout (area and panes, with the RSS ticker of the window for who may set the playlists).
   The window is read from the page's state on every render, so the dialog always shows what the server has.
 -->
 <template>
@@ -38,7 +38,7 @@
 
         <v-divider class="my-6"></v-divider>
         <h3 class="text-h6 mb-3">Layout and panes</h3>
-        <WindowLayout :win="win" :playlists="playlists" :can-edit="canConfigureLayout"/>
+        <WindowLayout :win="win" :playlists="playlists" :can-edit="canConfigureLayout" :can-ticker="canTicker"/>
       </v-card-text>
     </v-card>
   </v-dialog>
@@ -64,6 +64,7 @@ const display = useDisplay()
 const currentUser = api.Settings.Security.current_user.use()
 const canAudio = computed(() => canCall('Viewers/set_audio_output', currentUser.value))
 const canConfigureLayout = computed(() => canCall('Viewers/set_area', currentUser.value))
+const canTicker = computed(() => !!currentUser.value?.perms && canCall('Ticker/set_settings', currentUser.value))
 
 const outputItems = computed(() => [
   {title: 'Default', value: ''},
