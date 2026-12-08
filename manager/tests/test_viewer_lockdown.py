@@ -1,32 +1,10 @@
-"""A public kiosk: the browser's shortcuts do nothing, and a page that loads again (reload, crash recovery) gets its content back."""
+"""A page that loads again (reload, crash recovery) gets its content back; the developer tools channel; the language of the pages."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from plugins.unitotem_viewer import keys
-from plugins.unitotem_viewer.keys import CONTROL, SHIFT, ALT, Decision
 from test_layout_controller import VIEWER, make_manager, run, settle
-
-
-def test_developer_tools_print_save_and_navigation_keys_are_blocked():
-    blocked = [(0, 0x7B), (CONTROL | SHIFT, ord('I')), (CONTROL | SHIFT, ord('J')), (CONTROL | SHIFT, ord('C')),
-               (CONTROL, ord('U')), (CONTROL, ord('P')), (CONTROL, ord('S')), (CONTROL, ord('O')), (CONTROL, ord('L')),
-               (CONTROL, ord('T')), (CONTROL, ord('N')), (CONTROL, ord('W')), (ALT, 0x25), (ALT, 0x27), (0, 0x70)]
-    for modifiers, code in blocked:
-        assert keys.decide(modifiers, code) is Decision.BLOCK, (modifiers, code)
-
-
-def test_text_keys_and_editing_shortcuts_reach_the_page():
-    for modifiers, code in [(0, ord('A')), (SHIFT, ord('A')), (0, 0x0D), (0, 0x08), (CONTROL, ord('C')), (CONTROL, ord('V')),
-                            (CONTROL, ord('A')), (CONTROL, ord('Z')), (CONTROL | SHIFT, ord('Z')), (CONTROL, 0x25)]:
-        assert keys.decide(modifiers, code) is Decision.PASS, (modifiers, code)
-
-
-def test_reload_keys_go_to_the_page_shown():
-    assert keys.decide(0, 0x74) is Decision.RELOAD
-    assert keys.decide(CONTROL, ord('R')) is Decision.RELOAD
-    assert keys.decide(CONTROL | SHIFT, ord('R')) is Decision.RELOAD
 
 
 def test_a_page_that_loads_again_gets_its_playlist_and_settings_back(tmp_path, monkeypatch):
@@ -90,36 +68,6 @@ def test_the_targets_list_and_the_protocol_are_not_files():
     asyncio.set_event_loop(asyncio.new_event_loop())
     from plugins.unitotem_node.devtools import _NOT_FILES
     assert {'json', 'page', 'browser', 'ws'} <= set(_NOT_FILES)
-
-
-# ── the profile's preferences ────────────────────────────────────────────
-
-def test_kiosk_preferences_are_merged_into_the_profile_and_the_rest_is_kept(tmp_path):
-    import json
-    from plugins.unitotem_viewer import profile_prefs
-    prefs = tmp_path / 'Default' / 'Preferences'
-    prefs.parent.mkdir()
-    prefs.write_text(json.dumps({'profile': {'name': 'x', 'default_content_setting_values': {'images': 1}}, 'kept': 1,
-                                 'autofill': {'profile_enabled': True, 'other': 5}}))
-    assert profile_prefs.apply(tmp_path) is True
-    got = json.loads(prefs.read_text())
-    assert got['kept'] == 1 and got['profile']['name'] == 'x' and got['autofill']['other'] == 5
-    assert got['autofill']['profile_enabled'] is False and got['credentials_enable_service'] is False
-    assert got['profile']['default_content_setting_values'] == {'images': 1, 'notifications': 2, 'geolocation': 2, 'popups': 2}
-    assert got['translate']['enabled'] is False
-    assert profile_prefs.apply(tmp_path) is False                     # nothing left to change
-
-
-def test_a_fresh_profile_gets_the_preferences_and_a_broken_file_is_left_alone(tmp_path):
-    import json
-    from plugins.unitotem_viewer import profile_prefs
-    assert profile_prefs.apply(tmp_path) is True
-    assert json.loads((tmp_path / 'Default' / 'Preferences').read_text())['credentials_enable_service'] is False
-    broken = tmp_path / 'other'
-    (broken / 'Default').mkdir(parents=True)
-    (broken / 'Default' / 'Preferences').write_text('{not json')
-    assert profile_prefs.apply(broken) is False
-    assert (broken / 'Default' / 'Preferences').read_text() == '{not json'
 
 
 # ── the language of the pages ────────────────────────────────────────────

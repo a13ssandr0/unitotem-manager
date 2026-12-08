@@ -1,6 +1,6 @@
 """Audio output selection for VideoView and AudioView.
 
-The manager names an output by its sink description, the label the browser listed (`SetAudioOutput`, `boot-screen.html`
+The manager names an output by its sink description, the label the browser listed (`SetAudioOutput`
 `routeToOutput`). Qt's QAudioDevice.description() is the same PulseAudio/PipeWire sink description."""
 from typing import Optional, Sequence
 

@@ -16,5 +16,4 @@ __pycache__
 *.substvars
 *.tar.gz
 /.vagrant
-vendor/cefpython-wheels
 .venv

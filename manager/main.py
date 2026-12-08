@@ -7,7 +7,6 @@ import warnings
 from argparse import ArgumentParser
 from functools import cache, lru_cache
 from pathlib import Path
-from typing import Literal, Union
 
 from utils import release
 
@@ -21,7 +20,6 @@ import urllib3
 from fastapi import (Depends, FastAPI, HTTPException, Request)
 from fastapi.middleware import Middleware
 from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.routing import Mount
 from fastapi.staticfiles import StaticFiles
 from hypercorn.asyncio import serve
@@ -40,14 +38,13 @@ from api.ws.endpoints import REMOTE_WS, WS, api
 from api.ws.wsmanager import WSManager
 from routers.error import http_exception_handler
 from routers.login import LOGMAN, NotAuthenticatedException, login_redirect
-from templates import get_vite_assets, public_asset_files, screen_context, templates
+from templates import public_asset_files
 from utils._logging import Logger
 from utils.models.command_line import cmdargs
 from utils.models.playlists import playlists_manager
 from utils.models.remote import RemoteManager, remote_manager
 from utils.remote.service import service as remote_service
 from utils.models.user import user_manager
-from utils.system.ip import address_changes, address_text
 from utils.storage.uploadmanager import upload_manager
 from utils.system.lsblk import start_fs_usage_cache
 from utils.system.sysinfo import get_sysinfo
@@ -113,56 +110,6 @@ WWW = FastAPI(
             HTTPException            : http_exception_handler,
         }
 )
-# Registered BEFORE the routers below, because routers.scheduler ends in a
-# catch-all "/{path:path}" that requires a session: with these two declared
-# after it, the catch-all matched first and the device's own screen showed the
-# login form instead of the welcome screen - on a first boot, where the
-# hotspot SSID, password and QR code are the only way in, and where nobody
-# can log in anyway since the screen is bolted to a wall.
-@WWW.api_route("/unitotem-{page}", response_class=HTMLResponse, methods=['GET', 'HEAD'])
-async def first_boot_page(request: Request, page: Union[Literal['first-boot'], Literal['no-assets']],
-                          screen: str = '', index: str = ''):
-    """
-    The two pages the local viewer shows on its own: the first-boot welcome
-    screen and the "no assets" placeholder. `screen` and `index` (optional)
-    name the output the page is shown on, given only when more than one
-    screen is connected (see templates.screen_context).
-
-    Served without authentication, and only to loopback. They are only ever
-    fetched by the viewer running on this same machine, so anyone reaching
-    them from the network is not a legitimate caller - and the first-boot page
-    carries the hotspot's SSID and password, which must not be readable by
-    whoever happens to be on that network. Non-local callers get a 404 rather
-    than a 403, which does not confirm that the page exists at all.
-    """
-    if request.client is None or request.client.host not in ('127.0.0.1', '::1'):
-        logger.warning('Rejected non-local request for /unitotem-{} from {}',
-                       page, request.client.host if request.client else 'unknown')
-        raise HTTPException(status_code=404)
-    context = {'wifi': None, **screen_context(screen, index)}
-    for _plugin, hook in plugins.each('first_boot_context'):
-        try:
-            context.update(await hook())
-        except Exception:
-            # The page must still show the welcome message when the hotspot cannot be queried
-            logger.exception('Plugin {} could not provide the first-boot context', _plugin.name)
-    return templates.TemplateResponse(request, f'{page}.html.j2', context)
-
-
-@WWW.get("/unitotem-first-boot/address")
-async def first_boot_address(request: Request):
-    """Server-sent events for the welcome screen: the address now, then again whenever the network changes."""
-    if request.client is None or request.client.host not in ('127.0.0.1', '::1'):
-        raise HTTPException(status_code=404)
-
-    async def stream():
-        yield f'data: {address_text()}\n\n'
-        async for _ in address_changes():
-            yield f'data: {address_text()}\n\n'
-
-    return StreamingResponse(stream(), media_type='text/event-stream', headers={'Cache-Control': 'no-store'})
-
-
 @WWW.api_route("/health", methods=['GET', 'HEAD'])
 async def health(request: Request):
     """
@@ -178,30 +125,6 @@ async def health(request: Request):
 async def api_schema():
     """Every websocket API function with its permissions and argument schema, for the web UI client."""
     return api.schema
-
-
-@WWW.get('/pdf-view', response_class=HTMLResponse)
-async def pdf_view(request: Request):
-    """The page the local viewer shows for one page of a PDF. Loopback only, like the other pages made for the viewer."""
-    if request.client is None or request.client.host not in ('127.0.0.1', '::1'):
-        raise HTTPException(status_code=404)
-    js = get_vite_assets('src/pdf-view.js')['js']
-    return HTMLResponse('<!doctype html><html><head><meta charset="utf-8"><title>PDF</title></head><body>'
-                        f'<script type="module" src="{js}"></script></body></html>')
-
-
-@WWW.post('/pdf-view/failed')
-async def pdf_view_failed(request: Request, file: str = '', problem: str = '', recovered: str = '0'):
-    """The PDF page says it could not draw a page at the size asked (a canvas the graphics stack refused or left blank). Loopback only."""
-    if request.client is None or request.client.host not in ('127.0.0.1', '::1'):
-        raise HTTPException(status_code=404)
-    clean = lambda text, size: ''.join(c for c in text if c.isprintable())[:size]
-    name, what = clean(file, 200), clean(problem, 200)
-    notifications.notify(
-        f'pdf.render.{name}', 'warning' if recovered == '1' else 'error', 'A PDF page did not draw',
-        f'{name}: {what}.' + (' It is shown at a lower resolution.' if recovered == '1' else ''),
-        source='viewer', audience='scheduler')
-    return {'status': 'ok'}
 
 
 WWW.include_router(routers.login.router)

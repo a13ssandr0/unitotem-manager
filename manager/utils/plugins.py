@@ -5,7 +5,7 @@ The core (this directory) is a complete orchestrator on its own: scheduler, uplo
 nodes, backup and the web interface. Everything that touches the machine it runs on lives in a plugin:
 
 - `unitotem_node`   network, audio, displays and screen power, power buttons, timers, updates, terminal, hotspot
-- `unitotem_viewer` the local fullscreen windows (Qt + CEF)
+- `unitotem_viewer` the local fullscreen windows (Qt Quick + QtWebEngine)
 
 A plugin is a Python package in the `plugins/` directory beside the core, exposing a `PLUGIN` object (below). Installing
 a package adds its directory, removing it takes the feature away, and the web interface hides what the server does not

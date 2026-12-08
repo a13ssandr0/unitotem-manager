@@ -13,9 +13,9 @@ from utils.models.viewer import viewer_settings
 from utils.system.gpu import detect_gpu
 from webview.controller import WebviewManager
 
-# Must match unitotem_viewer.app.CDP_PORT. Duplicated as a plain literal (rather than
-# imported) because unitotem_viewer.app hard-imports PySide6/cefpython at module
-# level and this module must stay importable on headless nodes without them.
+# Must match native/webengine.py DEFAULT_DEBUG_PORT. Duplicated as a plain literal (rather than
+# imported) because the viewer imports PySide6 at module level and this module must stay
+# importable on headless nodes without it.
 _CDP_PORT = 9223
 
 
@@ -48,9 +48,8 @@ class Display(WSAPIBase):
         data chrome://gpu and Electron's old app.getGPUFeatureStatus() both
         surface (both are just views onto Chromium's GPU feature status
         service). Queried via the Chrome DevTools Protocol's SystemInfo.getInfo
-        (a stable, documented CDP method) against the local CEF instance's
-        loopback-only debugging port, since cefpython itself exposes no
-        equivalent API. Empty dict if no local webview is running (headless
+        (a stable, documented CDP method) against the web engine's
+        loopback-only debugging port. Empty dict if no local webview is running (headless
         node, or webview not started yet) or the query fails for any reason.
         """
         try:
@@ -115,9 +114,7 @@ class Display(WSAPIBase):
         return WSBroadcast(allow=viewer_settings.allow_insecure_certs)
 
     def set_allow_insecure_certs(self, allow: bool):
-        """Stored now, applied by the viewer the next time it starts: CEF
-        takes it as a command-line switch at initialisation and Chromium
-        offers no way to change it on a running browser."""
+        """Stored now, applied by the viewer the next time it starts."""
         viewer_settings.allow_insecure_certs = allow
         viewer_settings.save()
         return WSBroadcast(self.allow_insecure_certs, allow=viewer_settings.allow_insecure_certs)

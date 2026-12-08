@@ -3,7 +3,7 @@ Description=UniTotem Manager
 
 [Service]
 # Ready is told by the program itself: when the first frame of the viewer is on screen (that ends the boot splash), or
-# when the web server answers if there are no local windows. CEF takes long to start on a slow SD card, so the start-up
+# when the web server answers if there are no local windows. The viewer takes long to start on a slow SD card, so the start-up
 # limit is generous; a start that never gets ready is killed and tried again.
 Type=notify
 NotifyAccess=main
@@ -17,14 +17,7 @@ Restart=on-failure
 RestartSec=10
 
 KillMode=process
-# CEF's cef.Initialize() resets SIGINT's disposition back to SIG_DFL and
-# blocks it in its own internal threads (standard Chromium behaviour on
-# Linux), silently defeating this process's own SIGINT handler - confirmed
-# via /proc/<pid>/status's SigCgt bitmask (SIGINT absent, SIGTERM present)
-# and empirically (`kill -TERM` exits in ~1s; `kill -INT` never does, only
-# ending via systemd's TimeoutStopSec forcing a SIGKILL). Do not set
-# KillSignal=SIGINT here - stick to systemd's default (SIGTERM), which
-# main.py's signal.signal(SIGTERM, ...) handler actually receives.
+# The default KillSignal (SIGTERM) stays: main.py's SIGTERM handler is the shutdown path.
 
 [Install]
 WantedBy=multi-user.target

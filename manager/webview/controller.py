@@ -55,7 +55,7 @@ def show_payload(asset: Asset, window_id: int, page: int = 0, pane: Optional[int
         window_id=window_id,
         # -1 (undefined) is passed through as "unknown": the viewer then
         # probes the URL itself and picks a container, which is how this
-        # worked before the Qt/CEF migration and is the only way a plain
+        # worked before the Qt migration and is the only way a plain
         # URL pointing straight at an image or a video can land anywhere
         # but an iframe.
         container=container,
@@ -170,7 +170,7 @@ class WebviewManager:
     """
     Manages webview connections and their playlist assignments.
 
-    Each webview is a Qt6+CEF instance identified by instance_id; a single
+    Each webview is a Qt6 instance identified by instance_id; a single
     UniTotem instance can have several webviews connected at the same time
     (the local one plus any remote client).
     Each playlist has an independent PlaylistLoop.
@@ -189,7 +189,7 @@ class WebviewManager:
         # must be able to show a different playlist on each.
         #
         # The key is the output name ('HDMI-1', 'DP-1') rather than the
-        # window_id it used to be, because window_id is minted by app.py's
+        # window_id it used to be, because window_id is minted by native/app.py's
         # _next_id and never reused: an output that goes away and comes back -
         # which is exactly what screen power control does with
         # `wlr-randr --output X --off/--on` - returns under a NEW window_id and
@@ -331,7 +331,7 @@ class WebviewManager:
         """Park one pane of a window on the idle page.
 
         A window with no playlist assigned would otherwise never be told
-        anything at all, and would sit on boot-screen.html for as long as it
+        anything at all, and would sit on the boot scene for as long as it
         exists - a spinner that means "loading" while nothing is loading, and
         (before the boot screen was made compositor-only) the single largest
         item in an idle node's CPU budget: 38% of a core at 1280x800, 178% at

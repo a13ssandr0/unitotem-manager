@@ -3,7 +3,7 @@ The manager protocol of the native viewer, with no Qt in it: frames, the websock
 sends, and the validation of what the manager sends (it comes from a file, a web page and, for a remote viewer, another machine:
 every value is clamped or refused here, before it reaches the scene).
 
-The client runs on its own thread with its own asyncio loop (like the CEF viewer's); the Qt thread talks to it through
+The client runs on its own thread with its own asyncio loop ; the Qt thread talks to it through
 `send`/`set_info` and receives commands through the `on_command` callback, which is called on the client thread.
 """
 import asyncio
@@ -23,7 +23,7 @@ MAX_COLOUR = 64
 MAX_LEAVES, MAX_DEPTH = 8, 4
 DEFAULT_TREE = {'kind': 'leaf', 'id': 1}
 DEFAULT_AREA = {'left': 0.0, 'top': 0.0, 'width': 100.0, 'height': 100.0, 'margin_color': 'rgb(0,0,0)'}
-# CSS colours: #hex or rgb()/rgba() with plain numbers, as the page accepted them (sanitizeArea of boot-screen.html)
+# CSS colours: #hex or rgb()/rgba() with plain numbers, as the web engine accepts them
 _COLOUR = re.compile(r'#[0-9a-fA-F]{3,8}|rgba?\([0-9 ,.%]{5,40}\)')
 
 
@@ -112,7 +112,7 @@ def normalize_show(data: dict) -> Optional[tuple[Optional[int], dict]]:
 
 
 def normalize_area(area) -> dict:
-    """The content rectangle, percent of the window, clamped like the page did (sanitizeArea of boot-screen.html)."""
+    """The content rectangle, percent of the window, clamped."""
     area = area if isinstance(area, dict) else {}
     width, height = number(area.get('width'), 5, 100, 100), number(area.get('height'), 5, 100, 100)
     return {'left': number(area.get('left'), 0, 100 - width, 0), 'top': number(area.get('top'), 0, 100 - height, 0),

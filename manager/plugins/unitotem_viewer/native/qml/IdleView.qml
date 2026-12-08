@@ -1,7 +1,6 @@
 import QtQuick
 
-// Idle scenes of a pane: the boot animation, the Welcome page of a first boot and "No Assets". Same look as the HTML pages of the
-// CEF viewer (boot-screen.html `.boot`, first-boot.html.j2, no-assets.html.j2).
+// Idle scenes of a pane: the boot animation, the Welcome page of a first boot and "No Assets". 
 Item {
     id: root
 

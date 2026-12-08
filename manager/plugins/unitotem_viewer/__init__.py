@@ -1,5 +1,4 @@
-"""The local fullscreen windows: one frameless window per screen, each drawn by the native Qt viewer (default) or by CEF."""
-import json
+"""The local fullscreen windows: one frameless window per screen, drawn by the native Qt viewer."""
 import os
 import sys
 import time
@@ -18,52 +17,29 @@ OWN_QT_PYTHON = '/usr/lib/unitotem-qt/python'     # PySide6 of the own Qt build 
 
 
 def use_own_qt(path: str = OWN_QT_PYTHON) -> bool:
-    """Puts the own PySide6 ahead of Debian's on sys.path (Debian's has no QtWebEngineQuick) before anything imports it.
-    Only for the native viewer and only when the package is installed; the CEF viewer keeps Debian's PySide6."""
-    if selected_backend() != 'native' or not os.path.isdir(path):
+    """Puts the own PySide6 (Qt 6.12 with QtWebEngineQuick) on sys.path before anything imports it. False when the package is absent."""
+    if not os.path.isdir(path):
         return False
     if not sys.path or sys.path[0] != path:
         sys.path.insert(0, path)
     return True
 
 
-def selected_backend() -> str:
-    """`native` (default) or `cef`: the environment variable UNITOTEM_VIEWER_BACKEND, else the node setting `viewer_backend` of
-    viewer_settings.json. Anything else is `native`."""
-    value = os.environ.get('UNITOTEM_VIEWER_BACKEND')
-    if value is None:
-        try:
-            from utils.models.viewer import viewer_settings
-            with open(viewer_settings._filepath()) as file:
-                value = json.load(file).get('viewer_backend')
-        except (OSError, ValueError, AttributeError, ImportError):
-            value = None
-    return 'cef' if value == 'cef' else 'native'
-
-
 use_own_qt()
 
 
 def run_gui(on_quit) -> bool:
-    """Runs the windows on the main thread until the program ends. False when they cannot run at all (the Qt or CEF
+    """Runs the windows on the main thread until the program ends. False when they cannot run at all (the Qt
     libraries are missing), in which case the server just carries on without a local display."""
     global _app
-    native = selected_backend() == 'native'
     try:
-        if native:
-            from .native.app import NativeViewerApp as WebviewApp
-            cef = True
-        else:
-            from .app import WebviewApp, cef
+        from .native.app import NativeViewerApp as WebviewApp
     except ImportError as exc:
         logger.warning('Viewer unavailable ({}), running without a local display', exc)
         ready.ready('no viewer')
         return False
-    # app.py imports cefpython3 without failing and WebviewApp() raises ImportError later, outside this function's
-    # import guard: check here so that a missing CEF takes the same fallback
-    if cef is None or (native and not WebviewApp.available()):
-        logger.warning('Viewer unavailable ({} is not installed), running without a local display',
-                       'the native scene' if native else 'cefpython3')
+    if not WebviewApp.available():
+        logger.warning('Viewer unavailable (the native scene is not installed), running without a local display')
         ready.ready('no viewer')
         return False
 

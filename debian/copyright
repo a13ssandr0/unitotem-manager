@@ -21,34 +21,17 @@ Copyright: Evan You and Vue contributors (vue, vue-router, pinia)
            SortableJS and vuedraggable contributors (vuedraggable)
            The xterm.js authors, Microsoft Corporation (@xterm/xterm, @xterm/addon-fit)
            Austin Andrews (@mdi/font, Material Design Icons)
-           Mozilla Foundation and contributors (pdfjs-dist)
            Vanilagy (mediabunny)
            2002-2016 MediaArea.net SARL, buzz (mediainfo.js, a WebAssembly build of MediaInfoLib)
            Christian Robertson (Roboto, via @fontsource/roboto)
-           Francisco Hodge (simple-keyboard)
            Denis Pushkarev, zloirock (core-js)
            2022 The noVNC authors, Joel Martin (@novnc/novnc, with its vendored pako by Vitaly Puzrin and Andrei Tuputcyn)
 Comment: The web interface is built with Vite from webui/ (see webui/package.json and package-lock.json for the exact
  versions); the files in this directory are the compiled bundle and embed the libraries listed here.
- @mdi/font is Apache-2.0 for the code and OFL-1.1 for the font; pdfjs-dist is Apache-2.0; Roboto is OFL-1.1;
+ @mdi/font is Apache-2.0 for the code and OFL-1.1 for the font; Roboto is OFL-1.1;
  @novnc/novnc core is MPL-2.0 (its vendored pako is MIT); mediabunny is MPL-2.0; mediainfo.js is BSD-2-Clause
  (this product uses the MediaInfo library, Copyright (c) 2002-2016 MediaArea.net SARL); everything else is MIT.
 License: Expat and Apache-2.0 and OFL-1.1 and MPL-2.0 and BSD-2-Clause
-
-Files: manager/static/assets/pdfjs/cmaps/*
-Copyright: 1990-2009 Adobe Systems Incorporated
-Comment: Adobe CMap license (BSD-3-Clause), shipped as manager/static/assets/pdfjs/cmaps/LICENSE.
-License: BSD-3-Clause
-
-Files: manager/static/assets/pdfjs/standard_fonts/Foxit*
-Copyright: 2014 PDFium Authors
-Comment: Shipped with its license as manager/static/assets/pdfjs/standard_fonts/LICENSE_FOXIT.
-License: BSD-3-Clause
-
-Files: manager/static/assets/pdfjs/standard_fonts/LiberationSans-*
-Copyright: Red Hat, Inc. and others
-Comment: Liberation fonts 1.x, GPL-2 with the font exceptions of manager/static/assets/pdfjs/standard_fonts/LICENSE_LIBERATION.
-License: GPL-2+ with Liberation font exception
 
 Files: webui/src/keyboard/*
        manager/plugins/unitotem_viewer/keyboard/*
@@ -88,15 +71,6 @@ Files: manager/utils/async_timer.py
 Copyright: 2022-2026 Alessandro Campolo
 Comment: Timer is adapted from https://stackoverflow.com/questions/45419723 (CC BY-SA 3.0), answer 45430833 by Mikhail Gerasimov.
 License: GPL-3+
-
-Files: usr/lib/python3/dist-packages/cefpython3/*
-Copyright: 2012 The CEF Python authors (cefpython)
-           Marshall A. Greenblatt and The Chromium Embedded Framework Authors (CEF)
-           The Chromium Authors (Chromium and the libraries compiled into libcef.so)
-Comment: Binary package python3-cefpython3: cefpython built from vendor/cefpython, with CEF and Chromium 147 (libcef.so).
- libcef.so embeds third-party libraries (FFmpeg, ANGLE, libyuv, SwiftShader, FreeType, lcms2, libjpeg, OpenJPEG, libtiff,
- libsrtp, jsoncpp, ...) under their own licenses; the list is Chromium's credits (tools/licenses) for the version built.
-License: BSD-3-Clause
 
 Files: usr/lib/unitotem-qt/*
 Copyright: The Qt Company Ltd. and other contributors (Qt 6.12.1, Qt for Python 6.12.1)
@@ -179,12 +153,6 @@ License: BSD-3-Clause
  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
  WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-License: GPL-2+ with Liberation font exception
- This font software is licensed under the GNU General Public License version 2 or later, with the exceptions set out
- in manager/static/assets/pdfjs/standard_fonts/LICENSE_LIBERATION (documents embedding the font are not covered by
- the GPL). On Debian systems, the complete text of the GNU General Public License version 2 can be found in
- /usr/share/common-licenses/GPL-2.
 
 License: BSD-2-Clause
  Copyright (c) 2002-2016 MediaArea.net SARL, All rights reserved.

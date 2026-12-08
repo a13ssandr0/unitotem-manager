@@ -1,7 +1,7 @@
 # On-screen keyboard layouts
 
 `aosp_layouts.py` reads the keyboards of AOSP LatinIME and writes `webui/src/keyboard/` (index, shared symbols pages, one JSON file per
-language loaded on demand by `webui/src/keyboard.js`, and a NOTICE). Rows, key widths, long-press keys and symbols pages are what LatinIME's
+language, read by the native viewer's keyboard and by the web UI, and a NOTICE). Rows, key widths, long-press keys and symbols pages are what LatinIME's
 resources say for a tablet (`xml-sw600dp` over `xml`), with the PC number row (first row of `kbd_pcqwerty.xml`) on top.
 
 - Source: https://android.googlesource.com/platform/packages/inputmethods/LatinIME, commit `127336e9f29d69607eab55982324b210279ae8c5`

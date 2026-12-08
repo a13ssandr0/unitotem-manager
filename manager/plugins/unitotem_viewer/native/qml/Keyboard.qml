@@ -5,7 +5,7 @@ import "keyboard/OneEuro.js" as OneEuro
 import "Geometry.js" as Geo
 
 // The on-screen keyboard over the stage: the toggle button, the panel (header, keys, resize grip), the variants popup and the
-// key preview. Drawn after keyboard.js of the CEF viewer, with its sizes at 1:1. The keys come from KeyboardModel (keyboard.py),
+// key preview. Sizes in key weight units. The keys come from KeyboardModel (keyboard.py),
 // which decides what a key types; this item sends the pointer events of its own controls only.
 Item {
     id: root

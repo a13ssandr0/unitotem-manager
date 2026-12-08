@@ -1,7 +1,7 @@
 """The viewer on a Wayland compositor (labwc on the kiosk image).
 
   - Qt runs on its wayland platform: it only reports the outputs (QScreen) and draws the splash;
-  - each window is a frameless top-level CEF window (window.WebviewWindow, the Views API), the browser cannot be embedded in a Qt window;
+  - each window is a frameless Qt Quick window (native/windows.py);
   - the window asks for fullscreen on its own output (xdg_toplevel.set_fullscreen(output)): nothing is told to the compositor.
 """
 import os

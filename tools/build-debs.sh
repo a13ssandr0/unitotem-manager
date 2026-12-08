@@ -3,21 +3,20 @@
 # machine, and check them with lintian. Output goes to dist/.
 #
 #   tools/build-debs.sh third-party     # python3-fastapi-login, python3-sdbus-networkmanager
-#   tools/build-debs.sh main            # unitotem-manager, unitotem-viewer, python3-cefpython3, plymouth-theme-unitotem
-#   tools/build-debs.sh cefpython       # only python3-cefpython3 (the one architecture-dependent package), no npm
+#   tools/build-debs.sh main            # unitotem-manager, unitotem-viewer, plymouth-theme-unitotem
 #   tools/build-debs.sh labwc           # labwc 0.8.4 for Debian 13 (amd64 image: trixie has 0.8.3, which lacks the HideCursor action)
 #   tools/build-debs.sh all
 #
-# `TARGET_ARCH=arm64 tools/build-debs.sh cefpython` CROSS builds the arm64 python3-cefpython3 (arch-all packages are the same on every
-# architecture, so that is all an arm64 target needs). Wheel: vendor/cefpython-wheels/.
+# Every package of the main build is architecture-independent: one build serves amd64 and arm64.
 #
+# DOCKER_ARGS adds `docker run` options (for example `--memory 3g --memory-swap 3g`).
 # The container is amd64. arm64 packages are built the same way on an arm64 machine (or under qemu).
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 WHAT="${1:-third-party}"
 mkdir -p "$REPO/dist"
 
-docker run --rm --platform "${PLATFORM:-linux/amd64}" -e TARGET_ARCH="${TARGET_ARCH:-amd64}" -v "$REPO:/src:ro" -v "$REPO/dist:/out" debian:trixie sh -c '
+docker run --rm ${DOCKER_ARGS:-} --platform "${PLATFORM:-linux/amd64}" -v "$REPO:/src:ro" -v "$REPO/dist:/out" debian:trixie sh -c '
 set -e
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -58,25 +57,6 @@ case "$WHAT" in
         build_third_party python-sdbus-networkmanager sdbus-networkmanager 2.0.0
         ;;
 esac
-build_cefpython() {
-    # Architecture-dependent package only: nothing of the web UI is built, and only the wheel for this architecture is
-    # copied (the wheels are hundreds of MB each). arm64 is CROSS built in this amd64 container (crossbuild-essential,
-    # multiarch libraries for dpkg-shlibdeps): no emulation.
-    host_cpu=x86_64; debarch=amd64
-    if [ "${TARGET_ARCH:-amd64}" = arm64 ]; then
-        host_cpu=aarch64; debarch=arm64
-        dpkg --add-architecture arm64; apt-get update -qq
-        apt-get install -y -qq --no-install-recommends crossbuild-essential-arm64 binutils-aarch64-linux-gnu >/dev/null
-    fi
-    rm -rf /tmp/build/cef; mkdir -p /tmp/build/cef/vendor/cefpython-wheels
-    cp -a /src/debian /tmp/build/cef/debian
-    cp /src/vendor/cefpython-wheels/cefpython3-*-cp313-*-linux_$host_cpu.whl /tmp/build/cef/vendor/cefpython-wheels/
-    cd /tmp/build/cef
-    apt-get build-dep -y -qq -a$debarch --arch-only . >/dev/null
-    dpkg-buildpackage -us -uc -B -a$debarch
-    cp ../python3-cefpython3_*.deb /out/
-}
-
 build_labwc() {
     # Debian 13 ships labwc 0.8.3. The pointer of the compositor is hidden with the HideCursor action, added in 0.8.4 (same wlroots 0.18,
     # no other dependency change). Debian source package 0.8.3-1 (its packaging has no patches) with the upstream 0.8.4 tarball.
@@ -102,7 +82,6 @@ build_labwc() {
 
 case "$WHAT" in main|all) build_main ;; esac
 case "$WHAT" in labwc|all) build_labwc ;; esac
-case "$WHAT" in cefpython) build_cefpython ;; esac
 
 echo "=== lintian"
 cd /out

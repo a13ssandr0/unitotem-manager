@@ -1,6 +1,6 @@
 #!/bin/bash
-# Copies the Qt packages made by run-package.sh from the build host into build/extra-debs/ARCH/ of the image build (the same
-# directory as python3-cefpython3: stage 1 installs every .deb there, the package lock then records the exact versions).
+# Copies the Qt packages made by run-package.sh from the build host into build/extra-debs/ARCH/ of the image build (stage 1 installs every .deb
+# there, the package lock then records the exact versions).
 # The packages are not committed: build/ is git-ignored. Commit unitotem/locks/*.lock after the image build that renews them.
 # usage: publish-debs.sh VERSION [ARCH...]      e.g. publish-debs.sh 6.12.1-1~unitotem2 amd64 arm64
 # env:   QT_BUILD_HOST (required, user@host of the build host), QT_OUT (default /nas/qt-build/out), EXTRA_DEBS (default <repo>/build/extra-debs)

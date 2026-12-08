@@ -1,9 +1,9 @@
 """
 The first thing on a screen: the same picture as the boot (wordmark and ring), drawn by Qt.
 
-CEF takes seconds to start (much longer on an SD card) and nothing can be painted by it before that, so the boot splash
+The viewer takes seconds to start (much longer on an SD card) and nothing can be painted by it before that, so the boot splash
 of the system would have to wait for it. This frame is on screen within a second of the viewer starting; it is closed
-once the browser has taken over. It is static on purpose: the thread that would animate it is the one busy starting CEF.
+once the first scene is drawn. It is static on purpose: the thread that would animate it is the one busy starting the viewer.
 
 The very first frame of the boot, before the manager has even finished importing, is a separate light program
 (bootsplash.py, unitotem-splash.service); this one takes over from it inside the viewer and looks the same.
@@ -18,7 +18,7 @@ from .bootsplash import FONT, _qimage_rgba, artwork, viewer_caption
 
 class Splash(QWidget):
     """The picture of bootsplash.py (the Plymouth theme's own wordmark and ring, same geometry), still: the thread that
-    would turn the ring is the one busy starting CEF. Plymouth, bootsplash and this are one identical picture."""
+    would turn the ring is the one busy starting the viewer. Plymouth, bootsplash and this are one identical picture."""
 
     def __init__(self, screen):
         super().__init__()

@@ -1,5 +1,5 @@
 """The protocol layer of the native viewer: frames, validation of every command value, the websocket client against a fake manager
-(no Qt, no compositor), and the choice of the viewer backend."""
+(no Qt, no compositor)."""
 import asyncio
 import json
 import threading
@@ -9,7 +9,7 @@ from base64 import b64encode
 import pytest
 import websockets
 
-from unitotem_viewer import native, selected_backend
+from unitotem_viewer import native
 from unitotem_viewer.native import protocol
 
 
@@ -247,25 +247,6 @@ def test_client_retries_until_the_manager_is_up():
     client.stop()
 
 
-# ── backend selection ──
-
-def test_backend_default_and_environment(monkeypatch, tmp_path):
-    from utils.models.viewer import viewer_settings
-    monkeypatch.setattr(type(viewer_settings), '_filepath', staticmethod(lambda: tmp_path / 'viewer_settings.json'))
-    monkeypatch.delenv('UNITOTEM_VIEWER_BACKEND', raising=False)
-    assert selected_backend() == 'native'                               # no file
-    (tmp_path / 'viewer_settings.json').write_text(json.dumps({'viewer_backend': 'cef'}))
-    assert selected_backend() == 'cef'
-    (tmp_path / 'viewer_settings.json').write_text(json.dumps({'viewer_backend': 'other'}))
-    assert selected_backend() == 'native'
-    (tmp_path / 'viewer_settings.json').write_text('{broken')
-    assert selected_backend() == 'native'
-    monkeypatch.setenv('UNITOTEM_VIEWER_BACKEND', 'native')
-    assert selected_backend() == 'native'
-    monkeypatch.setenv('UNITOTEM_VIEWER_BACKEND', 'cef')
-    assert selected_backend() == 'cef'
-
-
 def test_native_package_needs_no_qt():
     assert native.__doc__
 
@@ -275,19 +256,21 @@ def test_show_without_chosen_colour_keeps_it_automatic():
     assert p['bg'] == ''
 
 
-def test_own_qt_path_for_the_native_backend_only(monkeypatch, tmp_path):
+def test_own_qt_path(monkeypatch, tmp_path):
     import sys
     import unitotem_viewer
     own = tmp_path / 'python'
     own.mkdir()
     monkeypatch.setattr(sys, 'path', ['x'])
-    monkeypatch.setenv('UNITOTEM_VIEWER_BACKEND', 'native')
     assert unitotem_viewer.use_own_qt(str(own)) is True
     assert sys.path[0] == str(own)
     assert unitotem_viewer.use_own_qt(str(own)) is True
     assert sys.path.count(str(own)) == 1
     assert unitotem_viewer.use_own_qt(str(tmp_path / 'absent')) is False
-    monkeypatch.setattr(sys, 'path', ['x'])
-    monkeypatch.setenv('UNITOTEM_VIEWER_BACKEND', 'cef')
-    assert unitotem_viewer.use_own_qt(str(own)) is False
-    assert sys.path == ['x']
+
+
+def test_a_saved_backend_key_of_an_older_version_is_ignored():
+    from utils.models.viewer import ViewerSettings
+    settings = ViewerSettings.model_validate({'viewer_backend': 'cef', 'allow_insecure_certs': True})
+    assert settings.allow_insecure_certs is True
+    assert not hasattr(settings, 'viewer_backend')

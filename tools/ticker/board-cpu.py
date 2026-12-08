@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Runs ON the board: CPU of the whole process tree of the manager (the viewer's CEF subprocesses are children), as the
+Runs ON the board: CPU of the whole process tree of the manager (the web engine's processes are children), as the
 delta of /proc/<pid>/stat over a window, not `ps` (a lifetime average). Prints % of ONE core, total and per process kind.
 
     board-cpu.py SECONDS [LABEL]

@@ -10,7 +10,7 @@ ARCH=$(ls -d $W/usr/lib/*-linux-gnu | head -1)
 case "$1" in
 start)
   systemctl stop unitotem-manager start-xorg unitotem-wl-test unitotem-compositor 2>/dev/null
-  pkill -x labwc; pkill -x cage; pkill -9 -f 'python3 init.py'; pkill -9 -f 'cefpython3/subprocess'; sleep 2
+  pkill -x labwc; pkill -x cage; pkill -9 -f 'python3 init.py'; sleep 2
   mkdir -p /run/systemd/system/unitotem-compositor.service.d
   cp $W/unitotem-compositor.service /run/systemd/system/unitotem-compositor.service
   mkdir -p /usr/share/unitotem/xdg/labwc; cp $W/labwc-rc.xml /usr/share/unitotem/xdg/labwc/rc.xml
@@ -30,7 +30,7 @@ EOD
     -E PYTHONUNBUFFERED=1 $WLEXTRA_ARGS /usr/bin/python3 init.py
   ;;
 stop)
-  systemctl stop unitotem-wl-test unitotem-compositor 2>/dev/null; pkill -9 -f "cefpython3/subprocess"; sleep 1
+  systemctl stop unitotem-wl-test unitotem-compositor 2>/dev/null; sleep 1
   rm -f /run/systemd/system/unitotem-compositor.service /run/systemd/system/unitotem-compositor.service.d/dev.conf; systemctl daemon-reload
   systemctl start start-xorg; sleep 3; systemctl start unitotem-manager ;;
 esac

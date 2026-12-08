@@ -4,7 +4,7 @@ sys.path.insert(0, '/tmp/vp'); import hw
 BASE='http://127.0.0.1:9223'
 def tick():
     t=0
-    for p in subprocess.run(['pgrep','-f','unitotem-manager|cefpython3|subprocess --type'],capture_output=True,text=True).stdout.split():
+    for p in subprocess.run(['pgrep','-f','unitotem-manager|QtWebEngineProcess'],capture_output=True,text=True).stdout.split():
         try: f=open('/proc/%s/stat'%p).read().rsplit(')',1)[1].split(); t+=int(f[11])+int(f[12])
         except Exception: pass
     return t

@@ -1,14 +1,13 @@
 """
-The viewer's own connection to its browser through the DevTools protocol (the port CEF is started with).
+The viewer's own connection to its browser through the DevTools protocol (the remote debugging port of QtWebEngine).
 
-Two things cannot be done any other way. The page of a window shows its content in an iframe that is usually from
-another origin, so nothing in the viewer's own page can see what happens inside it: a script is injected into every
+Two things cannot be done any other way. A web page shown in a pane is somebody else's page, so nothing in the viewer's scene can see what happens inside it: a script is injected into every
 frame (and every cross-origin frame, which the browser puts in a process of its own and exposes as a separate target) to
 tell when an editable field gets or loses the focus. And text typed on an on-screen keyboard has to reach whatever has
 the focus, in any frame: `Input.insertText` and `Input.dispatchKeyEvent` sent to the page do exactly that.
 
-One more job: a document that cannot be loaded and an exception in the viewer's own page are raised as notifications, so
-they reach the web UI instead of dying in a log nobody reads. Browser security reports (framing, mixed content, CSP) are not ours to handle.
+One more job: a document that cannot be loaded is raised as a notification, so it reaches the web UI instead of dying in a log
+nobody reads (the retry is the scene's own, native/retry.py). Browser security reports (framing, mixed content, CSP) are not ours to handle.
 
 Runs on the asyncio loop of the viewer's websocket thread. Reconnects by itself: the browser opens the port some time
 after it starts.
@@ -24,8 +23,6 @@ from loguru import logger
 from utils.notifications import notifications
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
-
-from .webretry import WebRetry
 
 # Reports, from any frame, whether the focus is on something that takes text. Nothing here may throw into the page.
 # Every frame reports with an identity of its own: the frames of one process (all the same-origin ones, which with several
@@ -187,11 +184,7 @@ class Cdp:
         self._attached_targets: set[str] = set()    # pages we are attached to or about to be: one session each
         self._documents: dict[tuple[str, str], str] = {}    # (session, requestId) -> URL of a document being loaded
         self._handlers: dict[str, Callable[[int, dict], Awaitable[None] | None]] = {}
-        self._retry = WebRetry(self._reload_web, lambda delay, fn: asyncio.get_running_loop().call_later(delay, fn))
-
-    async def _reload_web(self, window: int, url: str) -> bool:
-        """Asks the page of a window to load again the web page it shows at `url`; False when it shows something else."""
-        return bool(await self.call(window, f'window.retryWebPage ? retryWebPage({json.dumps(url)}) : false'))
+        self._failed: set[tuple[int, str]] = set()  # (window, URL) of documents that failed and have not loaded since
 
     def on_binding(self, name: str, handler):
         """`handler(window_id, payload)` is called when the page calls the function `name` (only top-level pages)."""
@@ -218,7 +211,7 @@ class Cdp:
                 self._pages.clear()
                 self._attached_targets.clear()
                 self._documents.clear()
-                self._retry.forget()
+                self._failed.clear()
                 for future in self._pending.values():
                     future.cancel()
                 self._pending.clear()
@@ -282,11 +275,10 @@ class Cdp:
             elif method == 'Network.loadingFinished':
                 url = self._documents.pop((session or '', params.get('requestId', '')), None)
                 window = self._window_of(session)
-                if url and window is not None and self._retry.succeeded(window, url):
+                if url and window is not None and (window, url) in self._failed:
+                    self._failed.discard((window, url))
                     logger.info('Window {}: {} loads again', window, url)
                     notifications.resolve(f'viewer.load.{window}')
-            elif method == 'Runtime.exceptionThrown':
-                self._exception(session, params.get('exceptionDetails', {}))
         except Exception:
             logger.exception('DevTools event failed: {}', message.get('method'))
 
@@ -312,7 +304,6 @@ class Cdp:
             await self._send('Runtime.addBinding', {'name': 'utKey'}, session)
             await self._send('Runtime.addBinding', {'name': 'utFrame'}, session)
             await self._send('Runtime.addBinding', {'name': 'utSaver'}, session)
-            await self._send('Runtime.addBinding', {'name': 'utOnline'}, session)
         await self._send('Page.enable', session=session)
         await self._send('Network.enable', session=session)
         await self._apply_language(session)
@@ -342,19 +333,9 @@ class Cdp:
             return
         reason = params.get('errorText', 'unknown error')
         logger.warning('Window {}: {} could not be loaded: {}', window, url, reason)
-        self._retry.failed(window, url)
+        self._failed.add((window, url))
         notifications.notify(f'viewer.load.{window}', 'warning', f'Window {window}: a page cannot be shown',
                              f'{url}\n{reason}', source='viewer', audience='scheduler')
-
-    def _exception(self, session: Optional[str], details: dict):
-        info = self._sessions.get(session or '')
-        window = info['window'] if info and info['type'] == 'page' else None
-        if window is None or not str(details.get('url', '')).startswith('file://'):
-            return              # an exception in somebody else's page is not ours (with site isolation off it arrives here too)
-        text = (details.get('exception') or {}).get('description') or details.get('text', 'exception')
-        logger.warning('Window {}: exception in the viewer page: {}', window, text)
-        notifications.notify(f'viewer.page.{window}', 'error', f'Window {window}: error in the viewer page',
-                             f"{text}\n{details.get('url', '')}".strip(), source='viewer', audience='admin')
 
     async def _binding(self, session: Optional[str], name: str, payload: str):
         info = self._sessions.get(session or '')
@@ -367,13 +348,6 @@ class Cdp:
         data = json.loads(payload)
         if name == 'utFocus':
             self._on_focus(window, f"{session}/{data.get('frame', '')}", bool(data.get('on')), data.get('type'), bool(data.get('touch')))
-            if data.get('on') and data.get('rect') and info['type'] == 'iframe':
-                try:
-                    await self._place_keyboard(info, window, data['rect'])
-                except Exception as e:
-                    logger.debug('Window {}: could not tell the keyboard where the field is: {}', window, e)
-        elif name == 'utOnline' and info['type'] == 'page':
-            self._retry.network_up(window)      # the network is back: pages that failed load again at once
         elif name in ('utKey', 'utSaver', 'utActivity', 'utFrame') and (name == 'utActivity' or info['type'] == 'page'):
             # utActivity comes from every frame, the others from the page of the window only
             handler = self._handlers.get(name)
@@ -381,25 +355,6 @@ class Cdp:
                 result = handler(window, data)
                 if asyncio.iscoroutine(result):
                     await result
-
-    async def _place_keyboard(self, info: dict, window: int, rect: list):
-        """Tells the page where the text field that has the focus is: the frame says where it is INSIDE the frame, the page
-        finds the iframe element that holds it (the frame's id is its target id) and works out the rest."""
-        page = self._pages.get(window)
-        if not page:
-            return
-        owner = await self._send('DOM.getFrameOwner', {'frameId': info['target']}, page)
-        node = await self._send('DOM.resolveNode', {'backendNodeId': owner['backendNodeId']}, page)
-        await self._send('Runtime.callFunctionOn', {
-            'objectId': node['object']['objectId'],
-            'functionDeclaration': 'function(r){return window.utKeyboard && window.utKeyboard.placeNear(this, r)}',
-            'arguments': [{'value': rect}]}, page)
-
-    # ── what the viewer asks for ──────────────────────────────────────────
-
-    async def gpu_info(self) -> dict:
-        """Chromium's own report of its graphics (SystemInfo.getInfo on the browser): feature status and GL implementation."""
-        return (await self._send('SystemInfo.getInfo')).get('gpu', {})
 
     # ── the language the pages of a window are told to show ──
 

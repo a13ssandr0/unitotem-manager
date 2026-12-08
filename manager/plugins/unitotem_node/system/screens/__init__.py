@@ -1,7 +1,7 @@
 """
 Monitor power/input/volume control via CEC, DDC/CI and X (docs/manager/screens-and-touch.md (unitotem repository)).
 
-This package must stay importable on a headless node with no PySide6/cefpython
+This package must stay importable on a headless node with no PySide6
 and no GUI at all - the WebSocket API needs to report "unavailable" for a
 mechanism, not fail to import, on any node that lacks the hardware or the
 tools. See manager/api/display.py's own note for the same constraint on the

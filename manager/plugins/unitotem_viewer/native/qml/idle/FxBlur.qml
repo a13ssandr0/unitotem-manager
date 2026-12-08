@@ -7,7 +7,7 @@ Item {
     id: root
     default property alias content: holder.data
     property real blurPx: 0
-    // MultiEffect blur (0..1) per pixel of gaussian sigma, with blurMax fixed below; 0.15 fits CEF frames on a Pi 4
+    // MultiEffect blur (0..1) per pixel of gaussian sigma, with blurMax fixed below; 0.15 suits a Pi 4
     property real blurPerPx: 0.15
     readonly property bool effect: GraphicsInfo.api !== GraphicsInfo.Software && blurPx > 0.05
 

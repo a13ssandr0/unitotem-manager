@@ -1,7 +1,7 @@
 import QtQuick
 import UniTotem.Native 1.0
 
-// Identify overlay (`#identify` of boot-screen.html): the name of the output and its screen over the whole window, on a black veil
+// Identify overlay : the name of the output and its screen over the whole window, on a black veil
 // of 80 %. Name 16vmin bold with line-height 1.1, caption 5vmin at 85 % opacity 2vmin below it, both centred as a column.
 // The caller shows it for 5 s (`shown`); it takes no input.
 Item {

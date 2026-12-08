@@ -5,8 +5,7 @@ the websocket API like the web UI does, and takes real pixels of the viewer's pa
 
     .venv/bin/python tools/ticker/board-run.py --host <host> --feeds http://<feed-host>:8765 --out DIR [--only NAME,...]
 
-Needs tools/ticker/board-cdp.py and board-cpu.py copied to /var/lib/unitotem/ticker-test on the board (deploy-board.sh does
-not do it: scp them) and a feed server running (tools/ticker/feedserver.py). Every ssh call has SSH_ASKPASS_REQUIRE=never.
+Needs tools/ticker/board-cdp.py and board-cpu.py copied to /var/lib/unitotem/ticker-test on the board (scp them) and a feed server running (tools/ticker/feedserver.py). Every ssh call has SSH_ASKPASS_REQUIRE=never.
 """
 import argparse
 import asyncio

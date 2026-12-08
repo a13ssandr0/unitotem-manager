@@ -4,7 +4,7 @@ Web management and scheduling application of [UniTotem](https://github.com/a13ss
 
 - The scheduler: playlists, assets, uploads and routing of playlists to viewer windows
 - The web UI (Vue, served over HTTPS) and a websocket API
-- The viewer: one fullscreen Chromium (CEF) window per screen
+- The viewer: one fullscreen window per screen, drawn with Qt Quick (web pages in QtWebEngine)
 - Node services (network, audio, displays, power, timers, updates, terminal, screen view) as a plugin
 - Remote pairing of nodes, users and capabilities, backup and restore
 
@@ -17,9 +17,8 @@ Functional specification: [docs/manager/overview.md](https://github.com/a13ssand
 | `unitotem` | all | Metapackage: the three packages below and the splash theme |
 | `unitotem-manager` | all | Core: web server, websocket API, scheduler, users, uploads, backup |
 | `unitotem-node` | all | Node plugin: network, audio, displays, power, timers, updates |
-| `unitotem-viewer` | all | Viewer plugin: CEF windows, compositor and splash units |
+| `unitotem-viewer` | all | Viewer plugin: Qt windows, compositor and splash units |
 | `plymouth-theme-unitotem` | all | Boot splash theme (recommended by `unitotem`) |
-| `python3-cefpython3` | amd64, arm64 | CEF 147 Python bindings |
 | `python3-fastapi-login`, `python3-sdbus-networkmanager` | all | Third-party Python libraries, not in Debian (`packaging/`) |
 
 Build the packages with `tools/build-debs.sh` (needs Docker; output in `dist/`). Dependencies are listed in `debian/control`.

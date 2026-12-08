@@ -296,7 +296,7 @@ class NativeWindow:
         return self.screen.geometry()
 
     def _turn(self, quarter: int, flip: int):
-        """Turns and mirrors the scene inside the window (orientation outermost, flip inside, like the CEF page's wrappers)."""
+        """Turns and mirrors the scene inside the window (orientation outermost, flip inside, )."""
         root = self.view.rootObject()
         if root is None:
             return

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Regenerate the apt repository in docs/ (flat repository served by GitHub Pages).
 #
-#   docs/update-pkgs.sh          build every package (tools/build-debs.sh: amd64 and arm64 python3-cefpython3),
+#   docs/update-pkgs.sh          build every package (tools/build-debs.sh),
 #                                copy the packages of the current version and the third-party packages to docs/,
 #                                write Packages, Packages.gz and Release. Nothing is signed.
 #   docs/update-pkgs.sh sign     sign Release (Release.gpg, InRelease). Run by the maintainer after reviewing Release.
@@ -65,7 +65,6 @@ expected_files() {
 if [ -z "${SKIP_BUILD:-}" ]; then
     cd "$ROOT"
     tools/build-debs.sh all
-    TARGET_ARCH=arm64 tools/build-debs.sh cefpython
 fi
 
 # Check every file before copying anything. File names contain no glob characters: globbing is off for the word split.
@@ -78,7 +77,7 @@ done
 if [ -n "$missing" ]; then
     set +f
     echo "Missing in $DIST:$missing" >&2
-    echo "Build them (tools/build-debs.sh, TARGET_ARCH=arm64 tools/build-debs.sh cefpython) or unset SKIP_BUILD." >&2
+    echo "Build them (tools/build-debs.sh) or unset SKIP_BUILD." >&2
     exit 1
 fi
 

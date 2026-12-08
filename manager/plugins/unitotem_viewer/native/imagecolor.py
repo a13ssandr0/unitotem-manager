@@ -1,6 +1,6 @@
 """Automatic pane background of an image: mean colour of a 16x9 downsample, transparent pixels skipped.
 
-Same algorithm as `applyDominantColour` in static/boot-screen.html."""
+Mean colour of a 16x9 downsample (the letterbox colour)."""
 import os
 import re
 import threading

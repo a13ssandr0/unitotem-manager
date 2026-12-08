@@ -28,7 +28,7 @@ from .ws_token import new_token, take_token
 
 router = APIRouter()
 
-ENDPOINT = '127.0.0.1:9223'          # app.py CDP_PORT of the viewer
+ENDPOINT = '127.0.0.1:9223'          # the remote debugging port of the viewer's web engine (native/webengine.py DEFAULT_DEBUG_PORT)
 MAX_SESSIONS = 4
 MAX_FILE = 32 * 1024 * 1024
 _sessions = 0

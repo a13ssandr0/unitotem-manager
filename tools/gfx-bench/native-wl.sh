@@ -1,6 +1,6 @@
 #!/bin/sh
 # ON the Pi: labwc (fullscreen rule) + a native Wayland client; prints the client's own fps.
-pkill -x cage; pkill -x labwc; pkill -f "[w]lcef.py"; sleep 1; pkill -9 -f "[s]ubprocess --type"
+pkill -x cage; pkill -x labwc; sleep 1; pkill -9 -f "[s]ubprocess --type"
 W=/tmp/wl; AL=$W/usr/lib/aarch64-linux-gnu
 mkdir -p /run/wl-xdg; chmod 700 /run/wl-xdg
 CMD="$1"

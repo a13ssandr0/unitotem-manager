@@ -38,7 +38,6 @@ class FakeApp:
 
 def test_quit_requested_while_building_the_windows_is_not_lost(monkeypatch):
     monkeypatch.setattr(native_app, 'NativeViewerApp', FakeApp)
-    monkeypatch.setattr(viewer, 'selected_backend', lambda: 'native')
     monkeypatch.setattr(viewer, '_app', None)
     monkeypatch.setattr(viewer, '_quit_requested', False)
     assert viewer.run_gui(lambda **kwargs: None) is True

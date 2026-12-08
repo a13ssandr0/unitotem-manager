@@ -4,7 +4,7 @@ NativeViewerApp: the native viewer (Qt Quick scenes, QtWebEngine for web pages) 
   Qt main thread : one `NativeWindow` per output, the commands of the manager (`_handle_command`), the splash hand-off
   client thread : the websocket client (protocol.py), the DevTools connection (cdp.py), idle watches (screensaver.py)
 
-Same lifecycle and same protocol as the CEF viewer (../app.py): `display_available()`, `run()`, `request_quit()`. Commands cross to
+Lifecycle: `display_available()`, `run()`, `request_quit()`. Commands cross to
 the Qt thread by the `_Bridge` signal; the Qt thread calls the client thread through `ProtocolClient.submit`, and the client
 thread runs code on the Qt thread through `_Bridge.run_on_qt` (`_call_qt`).
 """

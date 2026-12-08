@@ -98,7 +98,7 @@ class Terminal:
 
     async def start(self):
         self.loop.add_reader(self.master, self._on_readable)
-        # Not os.fork()/pty.fork(): this process is multi-threaded (Qt, CEF) and forking it is unsafe. The child is
+        # Not os.fork()/pty.fork(): this process is multi-threaded (Qt, QtWebEngine) and forking it is unsafe. The child is
         # started by the subprocess machinery with the pty as its stdio, and `setsid -c` makes that pty its
         # controlling terminal, which login needs. `-f`: the account is already authenticated (the web session).
         self.proc = await asyncio.create_subprocess_exec(

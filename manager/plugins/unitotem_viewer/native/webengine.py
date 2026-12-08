@@ -1,20 +1,19 @@
 """QtWebEngine setup of the native viewer: Chromium switches, the remote debugging port and the user data directories.
 
 `prepare_environment()` runs before the application object exists (`platform.configure`), because Chromium reads
-`QTWEBENGINE_CHROMIUM_FLAGS` and the debugging port when the engine starts. The switches follow `app.py` of the CEF viewer and the GPU
-profile table of `utils/system/gpu.py`: where the CEF viewer needs a switch for the same reason, it is passed here; switches of the
-CEF patches (`unitotem-allow-framing`, `UNITOTEM_NO_SCANOUT_BUFFERS`) have no meaning here: pages are top-level pages.
+`QTWEBENGINE_CHROMIUM_FLAGS` and the debugging port when the engine starts. The switches follow the GPU
+profile table of `utils/system/gpu.py`; pages are top-level pages.
 """
 from __future__ import annotations
 
 import os
 from typing import Mapping, Optional
 
-DEFAULT_DEBUG_PORT = 9223                       # the port of the CEF viewer: cdp.py keeps working unchanged
+DEFAULT_DEBUG_PORT = 9223                       # loopback; cdp.py and the node's developer tools bridge connect to it
 DEFAULT_PROFILE_DIR = '/var/lib/unitotem/browser-qt'
 DEFAULT_CACHE_DIR = '/var/cache/unitotem-qt-web'
 
-# Switches every profile gets (the CEF viewer's set that applies to a QtWebEngine page).
+# Switches every profile gets .
 BASE_FLAGS = (
     '--autoplay-policy=no-user-gesture-required',
     '--no-proxy-server',
@@ -31,7 +30,7 @@ BASE_FLAGS = (
 
 # GPU profile (`utils/system/gpu.py`) -> switches. Only the profiles measured with this engine pass their table: `pi` (ANGLE on the
 # Mesa GLES driver, as in the spike on a Pi 4 and Pi 5), `pi3` (the table's `disable-gpu`), `software` (nothing); every other profile
-# gets the blocklist override alone, never a decoder feature that was measured only on the CEF build.
+# gets the blocklist override alone, never a decoder feature that was not measured with this engine.
 _PROFILE_TABLE_PASSES = ('pi', 'pi3', 'software')
 _BLOCKLIST_ONLY = ('--ignore-gpu-blocklist',)
 
@@ -75,7 +74,7 @@ def chromium_flags(profile: str = 'unknown', *, root: Optional[bool] = None, spk
 
 
 def debug_address(port: int) -> str:
-    """The `QTWEBENGINE_REMOTE_DEBUGGING` value: loopback only, like the CEF viewer's `remote-debugging-address`."""
+    """The `QTWEBENGINE_REMOTE_DEBUGGING` value: loopback only, ."""
     return f'127.0.0.1:{int(port)}'
 
 

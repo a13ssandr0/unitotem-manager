@@ -1,6 +1,6 @@
 """Pure geometry and rules of the native stage: window layout (area, pane tree), ticker placement, zoom, touch shield.
 
-Ported from `static/boot-screen.html` (`sanitizeArea`, `sanitizeTree`, `layoutRects`, the screensaver shield) and
+Ported from the page of the earlier viewer (`sanitizeArea`, `sanitizeTree`, `layoutRects`, the screensaver shield) and
 `manager/utils/models/layout.py`. No Qt here: everything is plain data and pure functions, driven by a clock when needed.
 Nothing here throws on bad input: a layout comes from a file, a web page or another machine, and a screen must stay usable.
 """

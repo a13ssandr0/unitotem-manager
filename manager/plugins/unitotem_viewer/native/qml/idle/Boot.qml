@@ -2,7 +2,7 @@ import QtQuick
 import UniTotem.Native 1.0
 import "Css.js" as Css
 
-// Boot animation (the `.boot` container of boot-screen.html): the wordmark "UniT  tem" (two non-breaking spaces) in bold Noto Sans,
+// Boot animation : the wordmark "UniT  tem" (two non-breaking spaces) in bold Noto Sans,
 // 12.5 % of the pane's width, centred; a ring turning in the gap in 18 degree steps (3 turns in 3 s, steps(60)); a copy of the
 // wordmark with a 10 px glow (text-shadow) cross-fading in and out (1.5 s, steps(15), alternate).
 Item {

@@ -195,7 +195,7 @@ def normalize_show(payload: dict) -> dict:
 
 
 def kind_of_mime(mime: str) -> str:
-    """The container for a Content-Type: audio, video, image, else a web page (what the page of the CEF viewer does)."""
+    """The container for a Content-Type: audio, video, image, else a web page (the same rule the manager uses)."""
     mime = (mime or '').lower()
     for kind in ('audio', 'video', 'image'):
         if mime.startswith(kind):
@@ -215,7 +215,7 @@ def detect_container(src: str, timeout: float = 5.0) -> str:
         return 'web'
     context = ssl.create_default_context()
     context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE        # the node's own certificate and kiosk content, as `disable-web-security` of the CEF viewer
+    context.verify_mode = ssl.CERT_NONE        # the node's own certificate and kiosk content, as the web engine's `disable-web-security` does
     request = urllib.request.Request(src, method='HEAD')
     try:
         with urllib.request.urlopen(request, timeout=timeout, context=context) as response:

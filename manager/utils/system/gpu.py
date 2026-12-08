@@ -7,8 +7,7 @@ acceleration altogether instead of falling back cleanly. So the viewer cannot
 simply always pass them - it has to look at what the machine actually is.
 
 This module is that look. It reports a `GpuProfile` describing the local
-graphics stack and the extra `cef.Initialize(switches=...)` entries that suit
-it. `manager/webview/app.py` merges those switches into the ones it already
+graphics stack and the extra Chromium switches that suit it. The native viewer (native/webengine.py) merges those switches into the ones it already
 sets; everything else here is diagnostics, surfaced next to
 Settings/Display/getGPUFeatureStats so an operator can see which profile was
 chosen and why.
@@ -108,7 +107,7 @@ class GpuProfile:
     """/dev/video* nodes that look like stateless/stateful video decoders."""
 
     switches: Dict[str, str] = field(default_factory=dict)
-    """Extra cef.Initialize(switches=...) entries for this machine."""
+    """Extra Chromium switches for this machine."""
 
     verified: bool = False
     """True only where the profile has been measured on real hardware."""
@@ -129,7 +128,7 @@ class GpuProfile:
 # --------------------------------------------------------------------------
 # The table. Feature names are spelled as Chromium 147 spells them; a
 # misspelled feature is ignored in silence, which is indistinguishable from
-# acceleration being unavailable, so they were read out of libcef.so rather
+# acceleration being unavailable, so they were read out of the Chromium binary rather
 # than taken from documentation:
 #   AcceleratedVideoDecodeLinuxGL          present
 #   AcceleratedVideoDecodeLinuxZeroCopyGL  present
@@ -171,7 +170,7 @@ PROFILES: Dict[str, Dict[str, str]] = {
     # ("GLES3 is unsupported and ES version fallback is disabled") and falls back to --use-gl=disabled: everything is
     # software. ANGLE on the system Mesa GLES makes the GPU process start: compositing, rasterisation, 2d canvas and WebGL
     # on the GPU. Measured on a Pi 4: 7 fps -> 44 fps on the animation benchmark and less CPU. NO video decode features on
-    # purpose: with CEF built with use_v4l2_codec and `AcceleratedVideoDecoder` enabled, Chromium picks V4L2VideoDecoder
+    # purpose: with Chromium built with use_v4l2_codec and `AcceleratedVideoDecoder` enabled, Chromium picks V4L2VideoDecoder
     # (bcm2835-codec) and then stalls without a frame or an error (measured on a Pi 4, 2026-10-18); without it video decodes
     # in software (FFmpeg: 720p30 smooth, 1080p30 ~15% dropped frames). Do not add it back before that stall is understood.
     # `webgl-antialiasing-mode=none`: a WebGL canvas gets 4x MSAA by default (antialias:true) and on the V3D that alone

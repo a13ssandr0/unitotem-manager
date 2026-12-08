@@ -27,7 +27,7 @@
 
   Nothing is provided here to mirror the guest's framebuffer back to the host:
   the card drives a physical monitor on DP-1 and every measurement is taken over
-  SSH and CEF's DevTools. Looking Glass was tried for this and must not be
+  SSH and the web engine's DevTools. Looking Glass was tried for this and must not be
   retried; see docs/manager/testing-vm.md for why.
 -->
 <domain type='kvm'>

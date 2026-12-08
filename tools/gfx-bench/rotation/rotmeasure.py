@@ -4,7 +4,7 @@ Runs ON the board: measures SECONDS of whatever the window is showing and prints
 
     rotmeasure.py SECONDS
 
-CPU of the manager's whole process tree (viewer + CEF subprocesses) and of the compositor, as /proc deltas in % of one
+CPU of the manager's whole process tree (viewer + web engine processes) and of the compositor, as /proc deltas in % of one
 core; GPU engine busy % from the DRM fdinfo of every process; temperature and throttling; and what the test page reported
 (frames drawn per second, slow frames, dropped video frames) from rotsrv.py.
 """

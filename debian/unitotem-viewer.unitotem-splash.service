@@ -10,6 +10,8 @@ Type=notify
 NotifyAccess=main
 TimeoutStartSec=120
 Environment=WAYLAND_DISPLAY=/run/unitotem/xdg/wayland-0
+# the own PySide6 (Qt 6.12), the only one on the image
+Environment=PYTHONPATH=/usr/lib/unitotem-qt/python
 ExecStart=/usr/bin/python3 /usr/share/unitotem-manager/plugins/unitotem_viewer/bootsplash.py
 
 [Install]
