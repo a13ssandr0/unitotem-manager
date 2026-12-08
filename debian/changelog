@@ -1,3 +1,9 @@
+unitotem-manager (2026.12~dev15) stable; urgency=medium
+
+  * CEF removed; benchmark, usage statistics opt-in, orderly shutdown, ticker follows the playlist permission
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Tue, 08 Dec 2026 10:00:00 +0100
+
 unitotem-manager (2026.12~dev14) stable; urgency=medium
 
   * Native viewer in the image (own Qt 6.12 packages, PDF stack, keyboard layouts); theme skips update-initramfs on A/B
