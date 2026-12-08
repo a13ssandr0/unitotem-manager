@@ -1,11 +1,12 @@
 """
 What video each kind of board plays without dropping frames, as data for the upload check of the web UI.
 
-Source: `tools/decode-bench` runs through the viewer (software decode; hardware decode is not used on these boards), see
-docs/manager/viewer.md "Video decode measurements" and "Hardware decode and 4K60". A codec/size/rate combination that is
-not in `ok` was either measured with dropped frames or not measured: the check says "may drop frames" for both, it never
-claims a measurement it does not have. `fail` lists codecs that do not play at all on the board. A PC (VA-API or a fast
-CPU) and an unknown machine get no rules.
+Source: the native viewer (Qt Multimedia, FFmpeg) format matrix of docs/manager/native-viewer.md "Format matrix": 5 s clips
+looped for 12 s on a Pi 3, Pi 4 and Pi 5. A combination is in `ok` when the frame rate reached at least 95 % of the clip's and the
+load stayed under 2.5 of the 4 cores (headroom for a ticker or a second pane). A codec/size/rate combination that is not in `ok` was
+either measured below that or not measured: the check says "may drop frames" for both, it never claims a measurement it does not
+have. `fail` lists codecs that do not play at all on the board (none in the matrix: every codec played, the limits are CPU).
+A PC (VA-API or a fast CPU) and an unknown machine get no rules.
 """
 from __future__ import annotations
 
@@ -42,24 +43,34 @@ def _step(pixels: int, fps: int) -> Dict[str, int]:
     return {'pixels': pixels, 'fps': fps}
 
 
-# codec -> list of (pixels, fps) combinations measured without dropped frames; an empty list = never measured clean
-_PI_FAIL = ['hevc']
+_PI_FAIL: list = []
 
+# codec -> list of (pixels, fps) combinations measured clean; a size is covered by a step when it has at most that many pixels
+# and at most that rate. An empty list = never measured clean.
 _RULES: Dict[str, Dict[str, list]] = {
-    # 720p30 H.264: 14 of 357 frames dropped, 3.4 of 4 cores; 1080p30 half of the frames dropped
-    'pi3': {'h264': [_step(PX_720P, 30)], 'vp9': [], 'av1': []},
-    # 1080p30 H.264, VP9 and AV1: 0 dropped; 1080p60 H.264: 35 of 600 dropped
-    'pi4': {'h264': [_step(PX_1080P, 30)], 'vp9': [_step(PX_1080P, 30)], 'av1': [_step(PX_1080P, 30)]},
-    # 1080p60 H.264 59 fps and 2160p30 H.264 0 dropped on a 1080p output; VP9 and AV1 1080p30 0 dropped
-    'pi5': {'h264': [_step(PX_1080P, 60), _step(PX_2160P, 30)], 'vp9': [_step(PX_1080P, 30)],
-            'av1': [_step(PX_1080P, 30)]},
+    # H.264 V4L2 with zero copy: 1080p50 0.42 cores, 1080p60 55 fps; HEVC, VP9, AV1 in software: 720p30 1.9-2.3 cores
+    'pi3': {'h264': [_step(PX_1080P, 50)], 'hevc': [_step(PX_720P, 30)], 'vp9': [_step(PX_720P, 30)], 'av1': [_step(PX_720P, 30)],
+            'vp8': [_step(PX_720P, 30)], 'mpeg2': [_step(PX_1080P, 30)], 'mpeg4': [_step(PX_1080P, 30)],
+            'wmv': [_step(PX_720P, 30)], 'mjpeg': [_step(PX_720P, 30)]},
+    # H.264 and HEVC in hardware (H.264 1080p60 0.69 cores, HEVC 2160p30 1.21), VP9 1080p60 2.24, AV1 1080p30 1.4; 2160p H.264 23 fps
+    'pi4': {'h264': [_step(PX_1080P, 60)], 'hevc': [_step(PX_2160P, 30), _step(PX_1080P, 60)], 'vp9': [_step(PX_1080P, 60)],
+            'av1': [_step(PX_1080P, 30)],
+            'vp8': [_step(PX_1080P, 30)], 'mpeg2': [_step(PX_1080P, 30)], 'mpeg4': [_step(PX_1080P, 30)],
+            'wmv': [_step(PX_1080P, 30)], 'mjpeg': [_step(PX_1080P, 30)]},
+    # HEVC in hardware 1080p60 0.28 cores (2160p30 did not run: the viewer stopped); H.264, VP9, AV1 in software 2160p30 1.7 cores
+    'pi5': {'h264': [_step(PX_2160P, 30), _step(PX_1080P, 60)], 'hevc': [_step(PX_1080P, 60)],
+            'vp9': [_step(PX_2160P, 30), _step(PX_1080P, 60)], 'av1': [_step(PX_2160P, 30), _step(PX_1080P, 60)],
+            'vp8': [_step(PX_1080P, 30)], 'mpeg2': [_step(PX_1080P, 30)], 'mpeg4': [_step(PX_1080P, 30)],
+            'wmv': [_step(PX_1080P, 30)], 'mjpeg': [_step(PX_1080P, 30)]},
 }
 
-# What a board holds when its output is larger than 1080p (3840x2160@60 measured): a Pi 4 dropped 33-39 % of every clip,
-# a Pi 5 kept 1080p30 clean and dropped on 1080p60 and 2160p30. A Pi 3 has no such output.
+# What a board holds when its output is larger than 1080p. Measured only with the retired browser viewer at 3840x2160@60 (a Pi 4
+# dropped 33-39 % of every clip, a Pi 5 kept 1080p30 clean); the native viewer was not measured on such an output, so the stricter
+# rules stay. A Pi 3 has no such output.
 _RULES_BIG_OUTPUT: Dict[str, Dict[str, list]] = {
-    'pi4': {'h264': [], 'vp9': [], 'av1': []},
-    'pi5': {'h264': [_step(PX_1080P, 30)], 'vp9': [_step(PX_1080P, 30)], 'av1': [_step(PX_1080P, 30)]},
+    'pi4': {'h264': [], 'hevc': [], 'vp9': [], 'av1': []},
+    'pi5': {'h264': [_step(PX_1080P, 30)], 'hevc': [_step(PX_1080P, 30)], 'vp9': [_step(PX_1080P, 30)],
+            'av1': [_step(PX_1080P, 30)]},
 }
 
 _RECOMMENDED = {

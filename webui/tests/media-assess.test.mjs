@@ -7,8 +7,9 @@ import { assess, looksLikeVideo, normalizeCodec, worst } from '../src/utils/medi
 const PX_720P = 1280 * 720
 const PX_1080P = 1920 * 1080
 const pi4 = {
-  board: 'pi4', fail: ['hevc'],
-  ok: {h264: [{pixels: PX_1080P, fps: 30}], vp9: [{pixels: PX_1080P, fps: 30}], av1: [{pixels: PX_1080P, fps: 30}]},
+  board: 'pi4', fail: [],
+  ok: {h264: [{pixels: PX_1080P, fps: 60}], hevc: [{pixels: 3840 * 2160, fps: 30}, {pixels: PX_1080P, fps: 60}], vp9: [{pixels: PX_1080P, fps: 60}],
+    av1: [{pixels: PX_1080P, fps: 30}]},
   recommended: {codec: 'h264', width: 1920, height: 1080, fps: 30},
 }
 
@@ -34,15 +35,20 @@ test('a clip within the measured combinations is ok', () => {
 })
 
 test('a clip beyond them may drop frames and the board recommends a format', () => {
-  const r = assess({codec: 'h264', width: 1920, height: 1080, fps: 60}, pi4)
+  const r = assess({codec: 'h264', width: 1920, height: 1080, fps: 120}, pi4)
   assert.equal(r.level, 'warn')
-  assert.match(r.reasons[0], /1920x1080 60 fps/)
+  assert.match(r.reasons[0], /1920x1080 120 fps/)
   assert.equal(r.suggestion, 'H.264, 1920x1080, 30 fps')
   assert.equal(assess({codec: 'h264', width: 3840, height: 2160, fps: 30}, pi4).level, 'warn')
 })
 
+test('HEVC on a Pi 4 plays in hardware up to 2160p30', () => {
+  assert.equal(assess({codec: 'HEVC', width: 3840, height: 2160, fps: 30}, pi4).level, 'ok')
+  assert.equal(assess({codec: 'hevc', width: 1920, height: 1080, fps: 60}, pi4).level, 'ok')
+})
+
 test('a codec the board does not play fails', () => {
-  const r = assess({codec: 'HEVC', width: 1280, height: 720, fps: 25}, pi4)
+  const r = assess({codec: 'HEVC', width: 1280, height: 720, fps: 25}, {...pi4, fail: ['hevc']})
   assert.equal(r.level, 'fail')
   assert.match(r.reasons[0], /HEVC does not play/)
 })
