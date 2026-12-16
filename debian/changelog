@@ -1,3 +1,9 @@
+unitotem-manager (2026.12~dev17) stable; urgency=medium
+
+  * Native viewer: the web profile persists across A/B updates (persist path browser-qt, disk profile); first access adopts an existing account that is not yet a web administrator
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Tue, 15 Dec 2026 09:00:00 +0100
+
 unitotem-manager (2026.12~dev16) stable; urgency=medium
 
   * Image: apt works on the amd64 image (DKMS, kernel headers and compilers purged with apt, NVIDIA modules in unitotem-nvidia-modules); Pi firmware extras moved under /usr/share/unitotem

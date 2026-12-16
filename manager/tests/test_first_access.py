@@ -61,6 +61,7 @@ def osu(monkeypatch):
     state = {'admin_exists': False, 'first_open': True}
     monkeypatch.setattr(osusers, 'admin_exists', lambda: state['admin_exists'])
     monkeypatch.setattr(osusers, 'first_access_open', lambda: state['first_open'])
+    monkeypatch.setattr(osusers, 'exists', lambda name: False)
     monkeypatch.setattr(osusers, 'create_user', lambda *a, **k: order.append(('create_user', a, k)))
     monkeypatch.setattr(osusers, 'close_first_access', lambda: order.append(('close',)))
     return type('Osu', (), {'order': order, 'state': state})
@@ -97,6 +98,7 @@ def test_create_first_admin_failure_keeps_the_window_open(osu, monkeypatch):
     def refuse(*a, **k):
         raise osusers.OSUserError('adduser failed')
 
+    monkeypatch.setattr(osusers, 'exists', lambda name: False)
     monkeypatch.setattr(osusers, 'create_user', refuse)
     with pytest.raises(osusers.OSUserError):
         first_access.create_first_admin('admin', 'pw-1234567890')

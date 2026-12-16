@@ -208,6 +208,18 @@ def set_admin(name: str, admin: bool):
     logger.info('{} is {} an administrator', name, 'now' if admin else 'no longer')
 
 
+def adopt_admin(name: str):
+    """An existing account becomes an administrator that can log in to the web interface: `sudo` with a login shell and a
+    home (set_admin), then member of `users` (web access). The password is not touched. Idempotent."""
+    if not valid_name(name) or not exists(name):
+        raise OSUserError('No such account on the system')
+    if name == 'root':
+        raise OSUserError('The root account is not managed by UniTotem')
+    set_admin(name, True)
+    if not _is_member(name, USERS_GROUP):       # last: the account counts as an administrator only when all is done
+        _run(['gpasswd', '--add', name, USERS_GROUP])
+
+
 def remove_user(name: str):
     """Out of the group `users` (it can no longer log in); the account itself is deleted only if UniTotem created it."""
     if name == 'root' or not exists(name):

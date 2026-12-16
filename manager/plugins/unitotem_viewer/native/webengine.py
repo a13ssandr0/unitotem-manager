@@ -125,6 +125,7 @@ def shared_profile(profile_dir: str = '', cache_dir: str = ''):
         default_profile, default_cache = directories()
         profile = QQuickWebEngineProfile()
         profile.setStorageName('unitotem')
+        profile.setOffTheRecord(False)      # a profile made without a storage name is off-the-record: nothing it holds survives a restart
         profile.setPersistentStoragePath(profile_dir or default_profile)
         profile.setCachePath(cache_dir or default_cache)
         profile.setHttpCacheType(QQuickWebEngineProfile.HttpCacheType.DiskHttpCache)

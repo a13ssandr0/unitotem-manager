@@ -12,7 +12,7 @@ from typing import Iterator
 
 from loguru import logger
 
-from utils import osusers
+from utils import osusers, passwords
 
 LOCK_PATH = '/run/unitotem/first-admin.lock'   # read at call time: tests override it
 LOCK_TIMEOUT = 30.0
@@ -49,12 +49,27 @@ def first_admin_lock() -> Iterator[None]:
         os.close(fd)
 
 
+MIN_UID = 1000      # below it: system accounts, never adopted
+
+
 def create_first_admin(name: str, password: str):
-    """Creates the first administrator and closes the first-access window. Raises FirstAccessDone if one exists."""
+    """Makes `name` the first administrator and closes the first-access window; raises FirstAccessDone if an administrator
+    that can log in exists. Converges from any state, so a repeat or a half-done earlier run finishes the job: a missing
+    account is created; an existing one (not root, uid >= 1000) gets the password, the group `users` (web access), the
+    group `sudo` and a login shell. The password is checked before anything changes."""
     with first_admin_lock():
         if osusers.admin_exists():
             raise FirstAccessDone()
-        osusers.create_user(name, password, admin=True)
+        if osusers.exists(name):
+            if name == 'root' or osusers.pwd.getpwnam(name).pw_uid < MIN_UID:
+                raise osusers.OSUserError('This account cannot be used as the administrator')
+            problems = passwords.validate_password(password, name)
+            if problems:
+                raise osusers.OSUserError('; '.join(problems))
+            osusers.set_password(name, password)
+            osusers.adopt_admin(name)
+        else:
+            osusers.create_user(name, password, admin=True)
         osusers.close_first_access()
     logger.info('First administrator {} created', name)
 
