@@ -1129,13 +1129,6 @@ const onDraggableUpdate = (event) => {
   box-shadow: inset 4px 0 0 rgb(41, 98, 255), inset -4px 0 0 rgb(41, 98, 255);
 }
 
-.truncate-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 1px;
-}
-
 .rotating {
   animation: rotating 0.5s linear infinite;
 }

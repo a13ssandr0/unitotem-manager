@@ -238,10 +238,4 @@ onBeforeUnmount(disconnect)
   background: rgba(0, 0, 0, 0.7);
   color: #fff;
 }
-.vnc-connected {
-  color: rgb(var(--v-theme-success));
-}
-.vnc-ended {
-  color: rgb(var(--v-theme-error));
-}
 </style>

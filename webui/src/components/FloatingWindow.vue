@@ -35,7 +35,7 @@
 /**
  * A window that floats over the page, not a dialog: it does not dim or block what is behind it, can be dragged by
  * its title bar, resized from any edge or corner, maximised, minimised to the taskbar and closed. Several can be open at once and the
- * one clicked comes to the front. It is the building block of the desktop-style interface (see TODO.md, unitotem repository).
+ * one clicked comes to the front. It is the building block of the desktop-style interface.
  */
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue'
 import {newWindowId, windows} from '@/windows'

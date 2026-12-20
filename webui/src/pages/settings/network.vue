@@ -528,7 +528,7 @@
 
 <script setup>
 import {api} from '@/api'
-import { ref, computed, reactive, onMounted, onBeforeUnmount, onUnmounted, watch } from 'vue'
+import { ref, computed, reactive, onUnmounted, watch } from 'vue'
 
 // The failure of a command arrives as a window event (base.vue shows the message); this runs `callback` for the target's failures
 function onApiError(target, callback) {
