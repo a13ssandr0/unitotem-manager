@@ -118,7 +118,9 @@ class PlaylistsManager:
         for pid, am in self._playlists.items():
             for asset in am.assets:
                 if asset.url.startswith('file:'):
-                    used.setdefault(asset.url.removeprefix('file:'), []).append(pid)
+                    users = used.setdefault(asset.url.removeprefix('file:'), [])
+                    if pid not in users:        # a playlist that uses a file in several assets is listed once
+                        users.append(pid)
         return used
 
     def _playlist_path(self, playlist_id: str) -> Path:

@@ -75,6 +75,13 @@ def test_referenced_files_lists_every_playlist_using_a_file(manager):
     assert 'https://example.com' not in manager.referenced_files()
 
 
+def test_referenced_files_lists_a_playlist_once_however_many_assets_use_the_file(manager):
+    a = manager.default
+    a.append({'url': 'file:clip.mp4', 'duration': 14})
+    a.append({'url': 'file:clip.mp4', 'duration': 600})
+    assert manager.referenced_files()['clip.mp4'] == [a.playlist_id]
+
+
 def test_volume_and_mute_default_and_validation(manager):
     a = manager.default
     a.append({'url': 'file:clip.mp4'})
