@@ -183,12 +183,14 @@ export interface Api {
       gpu_feature_stats: ApiCall<Record<string, never>>
       /** [requires: admin] */
       orientation: ApiCall<{ viewer_id: string; window_id?: number }>
-      /** Stored now, applied by the viewer the next time it starts: CEF [requires: admin] */
+      /** Stored now, applied by the viewer the next time it starts. [requires: admin] */
       set_allow_insecure_certs: ApiCall<{ allow: boolean }>
       /** [requires: admin] */
       set_flip: ApiCall<{ viewer_id: string; window_id: number; flip: number }>
       /** [requires: admin] */
       set_orientation: ApiCall<{ viewer_id: string; window_id: number; orientation: number }>
+      /** Hardware video decoders of every DRM render node, as libva reports them (what the native viewer [requires: admin] */
+      video_decoders: ApiCall<{ refresh?: boolean }>
     }
     Firmware: {
       /** [requires: admin] */

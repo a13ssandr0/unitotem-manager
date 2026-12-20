@@ -122,6 +122,30 @@
           </v-card-text>
         </v-card>
 
+        <v-card class="mb-6">
+          <v-card-title class="d-flex align-center">
+            Video decoding
+            <v-spacer />
+            <v-btn icon="mdi-refresh" variant="text" size="small" aria-label="Refresh"
+                   :loading="decodersLoading" @click="refreshDecoders" />
+          </v-card-title>
+          <v-card-text>
+            <div v-for="node in decoders" :key="node.node" class="mb-3">
+              <div class="d-flex align-center ga-2">
+                <v-icon v-if="node.drives_screen" icon="mdi-monitor" size="small" title="Drives the screen" />
+                <span>{{ node.name || node.node }}</span>
+                <span class="text-medium-emphasis">{{ node.kernel_driver }}<template v-if="node.va_driver"> · {{ node.va_driver }}</template></span>
+              </div>
+              <div class="d-flex flex-wrap ga-1 mt-1">
+                <v-chip v-for="codec in node.codecs" :key="codec" size="small" color="success">{{ codec }}</v-chip>
+                <v-chip v-if="node.error" size="small" color="error" variant="tonal">{{ node.error }}</v-chip>
+                <v-chip v-else-if="!node.codecs.length" size="small" disabled>None</v-chip>
+              </div>
+            </div>
+            <v-chip v-if="decodersLoaded && !decoders.length" size="small" disabled>No render node</v-chip>
+          </v-card-text>
+        </v-card>
+
         <v-card v-if="info.disks" class="mb-6">
           <v-card-title>Storage</v-card-title>
           <v-card-text>
@@ -149,6 +173,10 @@ const isDark = computed(() => theme.global.current.value.dark);
 const info = ref(null);
 const gpu = ref({});
 const storms = ref([]);
+// Hardware decoders per render node (libva), the same for every page: pushed by the server
+const decoders = ref([]);
+const decodersLoaded = ref(false);
+const decodersLoading = ref(false);
 
 // Graphics feature status of the viewer (chrome://gpu's list), labels and colours ported from Chromium's info_view
 // Inspired by Chromium's chrome://gpu page (content/browser/resources/gpu/info_view.ts)
@@ -199,6 +227,15 @@ const gpuStatusLabels = {
 api.Settings.Display.gpu_feature_stats.on(data => {
   gpu.value = data.features;
 }, {init: true})
+api.Settings.Display.video_decoders.on(data => {
+  decoders.value = data.nodes;
+  decodersLoaded.value = true;
+  decodersLoading.value = false;
+}, {init: true})
+const refreshDecoders = () => {
+  decodersLoading.value = true;
+  api.Settings.Display.video_decoders({refresh: true});
+}
 // The ACPI events the storm guard masked: read on load, pushed when the record changes
 api.Settings.AcpiStorms.list.on(data => {
   storms.value = data.storms;

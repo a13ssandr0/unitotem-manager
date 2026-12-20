@@ -10,6 +10,7 @@ from api.ws.endpoints import WSAPIBase
 from api.ws.responses import WSBroadcast, WSResponse
 from utils.models.user import UserPerms
 from utils.models.viewer import viewer_settings
+from utils.system import vaapi
 from utils.system.gpu import detect_gpu
 from webview.controller import WebviewManager
 
@@ -82,6 +83,13 @@ class Display(WSAPIBase):
             pass
         return WSBroadcast(features={}, video_decoding=[],
                            gpu_profile=detect_gpu().as_dict())
+
+    async def video_decoders(self, refresh: bool = False):
+        """Hardware video decoders of every DRM render node, as libva reports them (what the native viewer
+        uses). Probed once per manager run and cached; `refresh` probes again on request. Broadcast, so every
+        page shows the same state."""
+        nodes = await asyncio.to_thread(vaapi.probe_nodes, bool(refresh))
+        return WSBroadcast(nodes=nodes)
 
     @UserPerms.requires.none
     def bounds(self, viewer_id: str, window_id: int = 0):
