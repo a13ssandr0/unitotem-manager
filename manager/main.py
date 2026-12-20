@@ -304,7 +304,7 @@ loop.create_task(_serve_www(), name='server')
 
 # With a local viewer, READY is its first frame on screen (it ends the boot splash); otherwise it is the server answering
 _gui = next((hook for _plugin, hook in plugins.each('run_gui')), None)
-_viewer_will_notify = bool(_gui and not cmdargs.no_gui and not remote_manager.is_paired_client)
+_viewer_will_notify = ready.viewer_will_start(_gui, cmdargs.no_gui)    # a paired client too: its server drives the windows
 
 
 async def _ready_when_serving():

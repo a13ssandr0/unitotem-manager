@@ -16,6 +16,11 @@ _sent = False
 _stopping = False
 
 
+def viewer_will_start(gui_hook, no_gui: bool) -> bool:
+    """A node with the viewer installed and a screen runs it, paired client or not: its windows exist on every node."""
+    return bool(gui_hook) and not no_gui
+
+
 def ready(reason: str = ''):
     global _sent
     with _lock:
