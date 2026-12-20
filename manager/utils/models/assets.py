@@ -228,6 +228,8 @@ def idle_asset() -> Asset:
 class AssetsManager(BaseModel, validate_assignment=True):
     playlist_id: str = Field(default_factory=lambda: os.urandom(8).hex())
     name: str = 'Default'
+    # Default playlist only: True when a person chose the name, False when it follows the hostname, None until decided
+    name_manual: Optional[bool] = None
     # default_duration MUST be validated before assets so that assets without
     # duration attribute set can get the correct value
     default_duration: int = const.def_duration

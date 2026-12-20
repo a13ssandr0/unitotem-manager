@@ -213,6 +213,7 @@ async def apply_bundle(manifest: dict, staged: Path, viewer_id: str):
             for asset in data['assets']:
                 if isinstance(asset.get('url'), str) and asset['url'].startswith('file:'):
                     asset['url'] = 'file:' + name_map.get(asset['url'].removeprefix('file:'), asset['url'].removeprefix('file:'))
+            data['name_manual'] = True      # a migrated playlist keeps its own name, whatever it becomes here
             am = AssetsManager.model_validate(data)
             am._filepath = playlists_manager._playlist_path(pid)
             am.save()

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from socket import gethostname
 from pathlib import Path
 from typing import Optional
 
@@ -11,6 +13,17 @@ from utils import changes
 
 from utils.models.assets import AssetsManager
 from utils.models.command_line import cmdargs
+
+
+BUILTIN_NAME = 'Default'
+_HOSTNAME_NAME = re.compile(r'[A-Za-z0-9]([A-Za-z0-9._-]{0,251}[A-Za-z0-9])?')
+
+
+def hostname_name() -> str:
+    """The device's hostname as a playlist name ('Default' when it is empty or not a plain name). Read from the
+    kernel on each call (a cached value would miss a change)."""
+    name = gethostname().strip()
+    return name if _HOSTNAME_NAME.fullmatch(name) else BUILTIN_NAME
 
 
 class PlaylistsManager:
@@ -84,7 +97,27 @@ class PlaylistsManager:
             raise ValueError('A playlist needs a name')
         am = self.get(playlist_id)
         am.name = name
+        if am.playlist_id == self._default_id:
+            am.name_manual = name != hostname_name()      # typing the hostname hands the name back to it
         am.save()
+
+    def sync_default_name(self, hostname: Optional[str] = None) -> bool:
+        """Converge the default playlist's name to the hostname unless a person chose the name. A default stored without
+        the decision counts as automatic only when named 'Default' or like the hostname. Idempotent; returns True when
+        the name changed (the caller publishes the playlist list)."""
+        try:
+            am = self.default
+        except RuntimeError:
+            return False
+        name = hostname_name() if hostname is None else (hostname if _HOSTNAME_NAME.fullmatch(hostname) else BUILTIN_NAME)
+        if am.name_manual is None:
+            am.name_manual = am.name not in (BUILTIN_NAME, name)
+            am.save()
+        if am.name_manual or am.name == name:
+            return False
+        am.name = name
+        am.save()
+        return True
 
     def set_default(self, playlist_id: str):
         """The default playlist is the one calls without a playlist_id act on, and the one that cannot be deleted."""
@@ -177,6 +210,7 @@ class PlaylistsManager:
             self._default_id = am.playlist_id
             am.save()
             self._save_index()
+        self.sync_default_name()
 
     def serialize(self) -> list[dict]:
         return [

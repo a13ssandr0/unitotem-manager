@@ -136,6 +136,9 @@ def on_startup(loop):
     async def hostname_watch():
         async def pushed(name):
             await WS.broadcast('Settings/Network/hostname', hostname=name)
+            from utils.models.playlists import playlists_manager
+            if playlists_manager.sync_default_name(name):
+                await WS.broadcast('Scheduler/playlists', playlists=playlists_manager.serialize())
 
         try:
             await dbus_system.watch_hostname(pushed)
