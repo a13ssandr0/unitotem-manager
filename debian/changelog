@@ -1,3 +1,9 @@
+unitotem-manager (2026.12~dev19) stable; urgency=medium
+
+  * Brightness on hybrid laptops, Video decoding card power state per node, paired client viewer at boot
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Sun, 20 Dec 2026 18:51:18 +0100
+
 unitotem-manager (2026.12~dev18) stable; urgency=medium
 
   * Video decoding card, hybrid-GPU VA-API device (Qt patch 0004), No Assets reveal, slot copy notification, public favicon, paired client viewer at boot
