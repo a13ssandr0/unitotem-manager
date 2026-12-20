@@ -223,7 +223,7 @@ class OpenLog:
         return {"vendor": "v", "decode_profiles": [H264_MAIN]}
 
 
-def test_suspended_non_display_node_is_not_opened(monkeypatch, tmp_path):
+def test_every_node_is_probed_and_reports_whether_it_was_active(monkeypatch, tmp_path):
     dev, sysd = make_tree(tmp_path)
     set_runtime(sysd, "renderD128", "suspended")
     set_runtime(sysd, "renderD129", "active")
@@ -231,18 +231,25 @@ def test_suspended_non_display_node_is_not_opened(monkeypatch, tmp_path):
     monkeypatch.setattr(vaapi, "_query_node", log)
     for refresh in (False, True):
         nodes = vaapi.probe_nodes(refresh, loader=lambda: object(), dev_dir=str(dev), sys_drm=str(sysd), use_cache=False)
-        assert nodes[0]["suspended"] is True and nodes[0]["codecs"] == [] and "error" not in nodes[0]
-        assert nodes[1]["suspended"] is False and nodes[1]["codecs"] == ["H.264"]
-    assert log.paths == ["renderD129", "renderD129"]
+        assert [n["active"] for n in nodes] == [False, True]
+        assert [n["codecs"] for n in nodes] == [["H.264"], ["H.264"]] and "error" not in nodes[0]
+    assert log.paths == ["renderD128", "renderD129", "renderD128", "renderD129"]
 
 
-def test_suspended_display_node_is_still_probed(monkeypatch, tmp_path):
+def test_node_without_runtime_pm_counts_as_active(monkeypatch, tmp_path):
     dev, sysd = make_tree(tmp_path)
-    set_runtime(sysd, "renderD129", "suspended")
-    log = OpenLog()
-    monkeypatch.setattr(vaapi, "_query_node", log)
+    monkeypatch.setattr(vaapi, "_query_node", OpenLog())
     nodes = vaapi.probe_nodes(loader=lambda: object(), dev_dir=str(dev), sys_drm=str(sysd), use_cache=False)
-    assert "renderD129" in log.paths and nodes[1]["suspended"] is False and nodes[1]["codecs"] == ["H.264"]
+    assert all(n["active"] for n in nodes)
+
+
+def test_libva_missing_still_reports_the_power_state(tmp_path):
+    dev, sysd = make_tree(tmp_path)
+    set_runtime(sysd, "renderD128", "suspended")
+    def no_libva():
+        raise OSError("no libva")
+    nodes = vaapi.probe_nodes(loader=no_libva, dev_dir=str(dev), sys_drm=str(sysd), use_cache=False)
+    assert nodes[0]["active"] is False and nodes[0]["error"] == "libva missing"
 
 
 def test_is_suspended_reads_runtime_status(tmp_path):

@@ -6,10 +6,10 @@ is answered by asking libva itself (libva.so.2 + libva-drm.so.2 through ctypes, 
 VAEntrypointVLD ones (decoding). Debian ships the same libraries and drivers (libva2, libva-drm2, intel-media-va-driver,
 i965-va-driver, mesa-va-drivers); this module only calls them.
 
-Probing wakes the GPU and may hang on a broken node, so every node is probed in its own daemon thread with a timeout, and
-the result is cached for the whole manager run: `probe_nodes(refresh=True)` repeats it on user request. A node whose GPU
-is runtime-suspended and does not drive the screen is never opened, refresh included: waking such a GPU (a hybrid laptop's
-second GPU) can log a failed resume; it is reported with `suspended: true`.
+Probing may wake a runtime-suspended GPU and may hang on a broken node, so every node is probed in its own daemon thread
+with a timeout, and the result is cached for the whole manager run: `probe_nodes(refresh=True)` repeats it on user request.
+Every node is probed; `active` tells whether its GPU was running (True) or runtime-suspended (False) just before the probe,
+read from sysfs without waking it.
 Enum values are ported from libva's va/va.h (https://github.com/intel/libva/blob/master/va/va.h).
 """
 
@@ -205,10 +205,7 @@ def is_suspended(node: str, sys_drm: str = _SYS_DRM) -> bool:
 
 
 def _probe_one(lib, node: str, dev_dir: str, sys_drm: str, timeout: float) -> dict:
-    entry = {"node": node, **describe_node(node, sys_drm), "va_driver": "", "codecs": [], "suspended": False}
-    if not entry["drives_screen"] and is_suspended(node, sys_drm):
-        entry["suspended"] = True
-        return entry
+    entry = {"node": node, **describe_node(node, sys_drm), "va_driver": "", "codecs": [], "active": not is_suspended(node, sys_drm)}
     box: dict = {}
 
     def work():
@@ -253,7 +250,7 @@ def probe_nodes(refresh: bool = False, *, loader: Callable = _load_libva, dev_di
         for node in nodes:
             if lib is None:
                 result.append({"node": node, **describe_node(node, sys_drm), "va_driver": "", "codecs": [],
-                               "suspended": False, "error": "libva missing"})
+                               "active": not is_suspended(node, sys_drm), "error": "libva missing"})
             else:
                 result.append(_probe_one(lib, node, dev_dir, sys_drm, timeout))
         if use_cache:

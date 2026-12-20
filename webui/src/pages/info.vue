@@ -138,9 +138,9 @@
               </div>
               <div class="d-flex flex-wrap ga-1 mt-1">
                 <v-chip v-for="codec in node.codecs" :key="codec" size="small" color="success">{{ codec }}</v-chip>
-                <v-chip v-if="node.suspended" size="small" disabled>Powered off</v-chip>
-                <v-chip v-else-if="node.error" size="small" color="error" variant="tonal">{{ node.error }}</v-chip>
+                <v-chip v-if="node.error" size="small" color="error" variant="tonal">{{ node.error }}</v-chip>
                 <v-chip v-else-if="!node.codecs.length" size="small" disabled>None</v-chip>
+                <v-chip size="small" :color="node.active ? 'success' : undefined" :variant="node.active ? 'tonal' : 'outlined'">{{ node.active ? 'Active' : 'Off' }}</v-chip>
               </div>
             </div>
             <v-chip v-if="decodersLoaded && !decoders.length" size="small" disabled>No render node</v-chip>
