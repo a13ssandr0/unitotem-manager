@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import math
 import re
-import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -376,10 +375,6 @@ def _compile_ldml(spec: str) -> list[_Part]:
             parts.append(ch)
             i += 1
     return parts
-
-
-def _date_style(loc: QLocale, d: datetime, kind: QLocale.FormatType) -> str:
-    return loc.toString(d.date(), kind)
 
 
 _STRFTIME: dict[str, Callable[[datetime, QLocale], str]] = {

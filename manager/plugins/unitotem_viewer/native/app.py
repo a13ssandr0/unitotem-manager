@@ -12,7 +12,6 @@ import asyncio
 import concurrent.futures
 import json
 import os
-import re
 import socket
 import threading
 from typing import Any, Callable, Optional
@@ -27,7 +26,6 @@ import utils.ready as ready
 from .. import wayland
 from ..boot import stop_boot_splash
 from ..cdp import Cdp, _WINDOW_RE
-from ..language import default_language
 from ..splash import show_splashes
 from . import outputs, pdf, platform, protocol, textitem, webengine
 from .bench import BenchRunner

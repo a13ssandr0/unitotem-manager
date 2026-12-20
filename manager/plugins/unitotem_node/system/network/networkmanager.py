@@ -18,8 +18,6 @@ from sdbus_async.networkmanager import (
     NetworkDeviceWireless,
     NetworkManager,
     NetworkManagerSettings,
-    DeviceType,
-    DeviceState,
 )
 
 from unitotem_node.system.network.wifi import InvalidWifiSettings, check_passphrase, check_ssid
@@ -46,12 +44,6 @@ except ImportError:
 if NetworkManagerConnectionActive is None or NetworkManagerIP4Config is None:
     from loguru import logger as _logger
     _logger.error('sdbus_async.networkmanager has no ActiveConnection/IPv4Config: devices will show no address')
-
-try:
-    from sdbus_async.networkmanager import NetworkDeviceWired
-except ImportError:
-    NetworkDeviceWired = None  # type: ignore
-
 
 # ── helpers ───────────────────────────────────────────────────────────────
 
@@ -85,17 +77,6 @@ def _json_safe(v):
 
 def _unpack_section(d: dict) -> dict:
     return {k: _json_safe(v) for k, v in d.items()}
-
-
-def _device_for_path(path: str, bus, dtype_val):
-    """Return the right device proxy class for a given device type integer."""
-    if dtype_val == 1 and NetworkDeviceWired:            # NM_DEVICE_TYPE_ETHERNET
-        return NetworkDeviceWired(path, bus)
-    if dtype_val == 2:                                   # NM_DEVICE_TYPE_WIFI
-        return NetworkDeviceWireless(path, bus)
-    if NetworkDeviceGeneric:
-        return NetworkDeviceGeneric(path, bus)
-    return NetworkDeviceWireless(path, bus)              # best-effort fallback
 
 
 # ── connection listing & details ──────────────────────────────────────────
@@ -302,13 +283,6 @@ async def add_connection(settings: dict) -> str:
     with open_system_bus() as bus:
         nm_settings = NetworkManagerSettings(bus)
         return await nm_settings.add_connection(settings)
-
-
-async def update_connection(conn_path: str, settings: dict):
-    """Update an existing connection profile."""
-    with open_system_bus() as bus:
-        nc = NetworkConnectionSettings(conn_path, bus)
-        await nc.update(settings)
 
 
 IP_METHODS = ('auto', 'manual', 'link-local', 'disabled')

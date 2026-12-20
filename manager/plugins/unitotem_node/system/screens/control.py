@@ -15,7 +15,7 @@ from typing import Optional
 
 from loguru import logger
 
-from unitotem_node.models.screen_control import OutputConfig, ScreenControl, screen_control
+from unitotem_node.models.screen_control import OutputConfig, screen_control
 from . import brightness, cec, ddc_ctl, gpio, serial, wayland, wol
 from ._exec import ToolMissing, ToolTimeout
 from .ddc import DdcError

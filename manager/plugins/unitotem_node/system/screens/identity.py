@@ -11,7 +11,6 @@ not be established, which is an outcome and not a bug, and the join falls back t
 """
 from __future__ import annotations
 
-import re
 from typing import Optional
 
 _MAGIC = bytes([0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00])

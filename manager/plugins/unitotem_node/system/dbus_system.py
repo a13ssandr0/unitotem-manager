@@ -79,11 +79,6 @@ async def can_reboot() -> bool:
         return (await _get_logind(bus).can_reboot()) == 'yes'
 
 
-async def can_poweroff() -> bool:
-    with _system_bus() as bus:
-        return (await _get_logind(bus).can_power_off()) == 'yes'
-
-
 async def system_suspend():
     with _system_bus() as bus:
         await _get_logind(bus).suspend(False)

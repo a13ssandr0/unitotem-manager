@@ -1,7 +1,6 @@
 """What each timer action does, and the loop that fires them at the start of every matching minute."""
 import asyncio
 from datetime import datetime, timedelta
-from typing import Optional
 
 from loguru import logger
 

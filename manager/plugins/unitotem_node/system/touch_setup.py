@@ -12,13 +12,11 @@ import asyncio
 import fcntl
 import os
 import struct
-import time
 from typing import Awaitable, Callable, Optional
 
 from loguru import logger
 
-from . import touch, touch_calibration as tc
-from .screens import wayland
+from . import touch_calibration as tc
 
 EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
 ABS_X, ABS_Y, ABS_MT_SLOT, ABS_MT_X, ABS_MT_Y, ABS_MT_ID = 0, 1, 0x2f, 0x35, 0x36, 0x39

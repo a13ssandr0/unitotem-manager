@@ -24,7 +24,7 @@ import time
 from typing import Any, Callable, Optional
 
 from loguru import logger
-from PySide6.QtCore import QObject, QThread, QTimer
+from PySide6.QtCore import QThread, QTimer
 
 from . import protocol
 

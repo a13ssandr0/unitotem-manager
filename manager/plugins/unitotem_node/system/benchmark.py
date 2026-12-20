@@ -23,7 +23,6 @@ from utils.bench.plan import clamp_budget
 from utils.bench import telemetry as bench_telemetry
 from utils.bench.recovery import RecoveryFile
 from utils.bench.store import ReportStore
-from utils.models.command_line import cmdargs
 from utils.notifications import notifications
 
 DEFAULT_BUDGET_S = 180
