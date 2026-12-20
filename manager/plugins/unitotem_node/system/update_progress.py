@@ -311,8 +311,7 @@ class UpdateProgress:
             if name == 'repair':
                 copied = copy_source(result.get('cause'), status.get('slot'))
                 if copied:
-                    notifications.notify('update.repaired', 'info', f'Slot {slot} copied',
-                                         f'Slot {slot} is now a copy of slot {copied}.', source='updates', audience='admin',
+                    notifications.notify('update.repaired', 'info', f'Slot {copied} copied to slot {slot} successfully', source='updates', audience='admin',
                                          link='/settings/updates')
                 else:
                     why = cause_text(result.get('cause'))

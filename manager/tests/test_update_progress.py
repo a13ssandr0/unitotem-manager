@@ -200,8 +200,8 @@ def test_a_successful_copy_is_replaced_by_one_short_result(tmp_path, monkeypatch
 
     asyncio.run(scenario())
     (result,) = center.snapshot(['admin'])
-    assert result['title'] == 'Slot B copied' and result['level'] == 'info' and result['persistent'] is False
-    assert result['text'] == 'Slot B is now a copy of slot A.' and result['progress'] is None
+    assert result['title'] == 'Slot A copied to slot B successfully' and result['level'] == 'info' and result['persistent'] is False
+    assert result['text'] == '' and result['progress'] is None
 
 
 def test_a_failed_copy_is_an_error_with_the_updater_text(tmp_path, monkeypatch):
@@ -280,7 +280,7 @@ def test_a_final_state_is_looked_at_once_more(tmp_path, monkeypatch):
         assert w._late is None and answers == []
 
     asyncio.run(scenario())
-    assert [n['title'] for n in center.snapshot(['admin'])] == ['Slot B copied']
+    assert [n['title'] for n in center.snapshot(['admin'])] == ['Slot A copied to slot B successfully']
 
 
 def test_the_late_look_is_not_repeated_while_the_state_stays_final(tmp_path, monkeypatch):
@@ -338,7 +338,7 @@ def test_after_a_restart_the_result_of_the_operation_is_told(tmp_path, monkeypat
 
     asyncio.run(scenario())
     assert center.get(up.KEY) is None
-    assert [n['title'] for n in center.snapshot(['admin'])] == ['Slot B copied']
+    assert [n['title'] for n in center.snapshot(['admin'])] == ['Slot A copied to slot B successfully']
 
 
 def test_after_a_restart_an_older_result_is_not_told_again(tmp_path, monkeypatch):
@@ -363,7 +363,7 @@ def test_after_a_restart_a_result_not_older_than_the_bar_is_told(tmp_path, monke
         await tick(watcher(), answers, idle({'op': 'repair', 'result': 'ok', 'slot': 'B', 'at': later}))
 
     asyncio.run(scenario())
-    assert [n['title'] for n in center.snapshot(['admin'])] == ['Slot B copied']
+    assert [n['title'] for n in center.snapshot(['admin'])] == ['Slot A copied to slot B successfully']
 
 
 def test_after_a_restart_an_unreadable_result_time_is_told(tmp_path, monkeypatch):
@@ -375,7 +375,7 @@ def test_after_a_restart_an_unreadable_result_time_is_told(tmp_path, monkeypatch
         await tick(watcher(), answers, idle({'op': 'repair', 'result': 'ok', 'slot': 'B', 'at': 'yesterday'}))
 
     asyncio.run(scenario())
-    assert [n['title'] for n in center.snapshot(['admin'])] == ['Slot B copied']
+    assert [n['title'] for n in center.snapshot(['admin'])] == ['Slot A copied to slot B successfully']
 
 
 def test_the_result_time_is_utc_text_or_unknown():
