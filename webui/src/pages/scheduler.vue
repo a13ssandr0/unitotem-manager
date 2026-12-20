@@ -167,13 +167,13 @@
               class="py-0 file-row"
               :class="{'file-dragged': fileDrag.active && fileDrag.names.includes(filename)}"
               :data-file="filename"
-              @click="toggleSelection(filename)"
+              @click="previewFile(filename, file)"
               @pointerdown="onFilePointerDown($event, filename)"
               :active="selectedFiles.includes(filename)"
             >
               <template v-slot:prepend>
                 <v-icon class="file-handle" title="Drag to a playlist">mdi-drag-vertical</v-icon>
-                <v-checkbox-btn :model-value="selectedFiles.includes(filename)" hide-details></v-checkbox-btn>
+                <v-checkbox-btn :model-value="selectedFiles.includes(filename)" hide-details @click.stop="toggleSelection(filename)"></v-checkbox-btn>
               </template>
               <v-list-item-title>{{ file.filename }}</v-list-item-title>
               <v-list-item-subtitle>Duration: {{ file.duration }} | Size: {{ file.size }}</v-list-item-subtitle>
@@ -738,6 +738,12 @@ const confirmVideoCheck = () => {
   const files = pendingFiles;
   pendingFiles = [];
   uploadFiles(files);
+};
+
+// a click on the row opens the preview; selection is the checkbox only
+const previewFile = (filename, file) => {
+  if (Date.now() < noClickUntil) return;   // the click that ends a drag is not a preview
+  preview({url: 'file:' + filename, name: filename, media_type: mediaKind(file)});
 };
 
 const toggleSelection = (filename) => {
