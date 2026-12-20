@@ -4,12 +4,12 @@ from socket import gethostname     # not platform.node(): it is cached and would
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from starlette import status
 from starlette.requests import Request
-from starlette.responses import HTMLResponse
+from starlette.responses import FileResponse, HTMLResponse
 
 import utils.plugins as plugins
 from routers.login import LOGMAN
 from templates import get_vite_assets, is_vite_dev, load_vite_manifest, templates
-from utils import release
+from utils import constants as const, release
 from utils.models.user import User
 from utils.storage.uploadmanager import upload_manager
 from utils.system.ip import reachable_ipv4
@@ -40,8 +40,23 @@ async def media_upload(files: list[UploadFile], user: User = Depends(LOGMAN)):
 
 
 
+@router.get('/favicon.ico', include_in_schema=False)
+async def favicon():
+    """The page icon: public, the login page needs it too."""
+    icon = const.static_folder.joinpath('favicon.ico')
+    if not icon.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return FileResponse(icon, media_type='image/x-icon')
+
+
+def _page_path(path: str):
+    """The pages of the web UI have no file extension: a path that names a file is not one of them, whoever asks."""
+    if '.' in path.rsplit('/', 1)[-1]:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
+
 @router.get("/{path:path}", response_class=HTMLResponse)
-async def home(request: Request, path: str, user: User = Depends(LOGMAN)):
+async def home(request: Request, path: str, _page: None = Depends(_page_path), user: User = Depends(LOGMAN)):
     ## USE ONLY IN DEBUG
     load_vite_manifest.cache_clear()
     get_vite_assets.cache_clear()
