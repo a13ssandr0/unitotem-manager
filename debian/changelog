@@ -1,3 +1,9 @@
+unitotem-manager (2026.12~dev20) stable; urgency=medium
+
+  * Cleanup, word fingerprints for pairing, default playlist named after the hostname, Files card click opens the preview, Re-pair of known clients
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Sun, 20 Dec 2026 20:22:19 +0100
+
 unitotem-manager (2026.12~dev19) stable; urgency=medium
 
   * Brightness on hybrid laptops, Video decoding card power state per node, paired client viewer at boot
