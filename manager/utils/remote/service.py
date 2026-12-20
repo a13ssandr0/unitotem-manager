@@ -148,7 +148,8 @@ class RemoteService:
         if hello['node_id'] == self.rm.node_id:
             raise PairingError('That is this very node')
         return {'host': host, 'port': port, 'name': hello['name'], 'node_id': hello['node_id'],
-                'fingerprint': ident.format_fingerprint(hello['fingerprint']), 'role': hello['role'],
+                'fingerprint': ident.format_fingerprint(hello['fingerprint']),
+                'fingerprint_words': ident.fingerprint_words(hello['fingerprint']), 'role': hello['role'],
                 'adoptable': hello['adoptable']}
 
     async def adopt(self, host: str, port: int, fingerprint: str):
@@ -546,6 +547,7 @@ class RemoteService:
             'name': gethostname(),
             'node_id': rm.node_id,
             'fingerprint': ident.format_fingerprint(rm.fingerprint),
+            'fingerprint_words': ident.fingerprint_words(rm.fingerprint),
             'link_port': cmdargs.port_link if self.link.running else None,
             'discovery': DISCOVERY_AVAILABLE,
             'clients': [], 'discovered': [], 'requests': [],
@@ -555,22 +557,26 @@ class RemoteService:
             out['clients'] = [{
                 'id': peer.id, 'name': peer.name, 'ip': peer.ip, 'port': peer.port, 'enabled': peer.enabled,
                 'connected': peer.id in connected, 'fingerprint': ident.format_fingerprint(peer.fingerprint),
+                'fingerprint_words': ident.fingerprint_words(peer.fingerprint),
             } for peer in rm.peers.values()]
             out['discovered'] = [{'id': a.node_id, 'name': a.name, 'host': a.host, 'port': a.port}
                                  for a in self.browser.found.values() if a.node_id not in rm.peers]
             out['requests'] = [{
                 'id': r.node_id, 'name': r.name, 'ip': r.ip, 'port': r.web_port,
                 'fingerprint': ident.format_fingerprint(r.fingerprint),
+                'fingerprint_words': ident.fingerprint_words(r.fingerprint),
             } for r in self.requests.all()]
         elif rm.is_paired_client:
             out['server'] = {
                 'ip': str(rm.server_ip), 'port': rm.server_port, 'name': rm.server_name,
                 'fingerprint': ident.format_fingerprint(rm.server_fingerprint),
+                'fingerprint_words': ident.fingerprint_words(rm.server_fingerprint),
                 'state': self.uplink.state, 'error': self.uplink.error,
             }
         elif pending := self._pending_server():
             out['pairing'] = {'ip': pending['ip'], 'name': pending['name'],
-                              'fingerprint': ident.format_fingerprint(pending['fingerprint'])}
+                              'fingerprint': ident.format_fingerprint(pending['fingerprint']),
+                              'fingerprint_words': ident.fingerprint_words(pending['fingerprint'])}
         return out
 
     @staticmethod

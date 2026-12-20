@@ -8,7 +8,10 @@ is set.
 from __future__ import annotations
 
 import datetime
+import functools
 import hashlib
+import os
+import re
 from typing import Union
 
 from cryptography import x509
@@ -18,6 +21,11 @@ from cryptography.x509.oid import NameOID
 
 _NOT_BEFORE = datetime.datetime(2000, 1, 1, tzinfo=datetime.timezone.utc)
 _LIFETIME = datetime.timedelta(days=365 * 80)
+
+WORDLIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'eff_large_wordlist.txt')
+WORDLIST_SIZE = 7776
+FINGERPRINT_WORDS = 7
+MAX_WORDS = 20
 
 
 def generate_identity(common_name: str = 'unitotem-node') -> tuple[str, str]:
@@ -70,6 +78,34 @@ def format_fingerprint(fp: str) -> str:
     """'ab12...' -> 'AB:12:...', the way browsers and `openssl x509 -fingerprint` show it."""
     fp = fp.upper()
     return ':'.join(fp[i:i + 2] for i in range(0, len(fp), 2))
+
+
+@functools.lru_cache(maxsize=1)
+def _load_words() -> tuple[str, ...]:
+    """The EFF large wordlist, one word per line in list order; a damaged file is refused."""
+    with open(WORDLIST, encoding='ascii') as f:
+        words = tuple(f.read().split('\n')[:-1])
+    if len(words) != WORDLIST_SIZE or len(set(words)) != WORDLIST_SIZE or not all(re.fullmatch(r'[a-z-]+', w) for w in words):
+        raise RuntimeError(f'{WORDLIST} is not the EFF large wordlist')
+    return words
+
+
+def fingerprint_words(fp: str, count: int = FINGERPRINT_WORDS) -> list[str]:
+    """The fingerprint as words for the human comparison (the full fingerprint is still what is pinned and compared).
+    The first 12 bytes of the SHA-256 are a big-endian integer n; word i is list[n % 7776], then n //= 7776 (least
+    significant digit first). 7 words carry 7 * log2(7776) = 90.3 bits. Accepts the plain or the colon-separated form."""
+    plain = fp.replace(':', '').strip().lower() if isinstance(fp, str) else ''
+    if not re.fullmatch(r'[0-9a-f]{64}', plain):
+        raise ValueError('A fingerprint is 64 hexadecimal digits (SHA-256)')
+    if not isinstance(count, int) or not 1 <= count <= MAX_WORDS:
+        raise ValueError(f'Between 1 and {MAX_WORDS} words')
+    n = int.from_bytes(bytes.fromhex(plain)[:12], 'big')
+    words = _load_words()
+    out = []
+    for _ in range(count):
+        n, i = divmod(n, WORDLIST_SIZE)
+        out.append(words[i])
+    return out
 
 
 def check_pair(cert_pem: str, key_pem: str) -> bool:

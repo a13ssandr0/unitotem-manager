@@ -50,6 +50,13 @@ Comment: Modified version of manager/plugins/unitotem_viewer/static/NotoSans.ttf
  static Regular instance (wght=400, wdth=100), subset to U+0020-007E, no hinting.
 License: OFL-1.1
 
+Files: manager/utils/remote/eff_large_wordlist.txt
+Copyright: Electronic Frontier Foundation
+Comment: The EFF Long Wordlist (https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases) without its dice
+ numbers, one word per line in the original order. Used to show a certificate fingerprint as words.
+License: CC-BY-3.0-US
+ Creative Commons Attribution 3.0 United States: https://creativecommons.org/licenses/by/3.0/us/legalcode
+
 Files: manager/utils/system/cpu.py manager/utils/system/sensors.py manager/utils/system/procfs.py
 Copyright: 2009 Jay Loden, Dave Daeschler, Giampaolo Rodola
            2022-2026 Alessandro Campolo

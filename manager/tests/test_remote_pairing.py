@@ -223,3 +223,28 @@ def test_a_request_nobody_answers_takes_its_notification_away_when_it_expires(no
         await asyncio.sleep(1.2)                       # ttl + 1 s
     run(go())
     assert ('resolve', 'remote.pair-requests') in seen[seen.index(('notify', 'remote.pair-requests')):]
+
+
+def test_every_fingerprint_in_the_state_has_its_words(node):
+    run(node.become_client())
+    state = node.state()
+    assert state['fingerprint_words'] == ident.fingerprint_words(node.rm.fingerprint) and len(state['fingerprint_words']) == 7
+    run(node.accept_adoption(_adoption(node, ident.generate_identity()[0]), '10.0.0.2'))
+    server = node.state()['server']
+    assert server['fingerprint_words'] == ident.fingerprint_words(node.rm.server_fingerprint)
+
+
+def test_probe_requests_and_clients_carry_their_words(node, monkeypatch):
+    from utils.remote import service as service_module
+    monkeypatch.setattr(service_module, 'cmdargs', SimpleNamespace(port_secure=443, port_link=4443))
+    cert, _ = ident.generate_identity()
+
+    async def hello(*a, **k):
+        return {'v': 1, 'cert': cert, 'name': 'lobby', 'role': 'client', 'adoptable': True, 'web_port': 443, 'link_port': 4443}
+    monkeypatch.setattr(pairing, 'call', hello)
+    answer = run(node.probe('192.0.2.9', 443))
+    assert answer['fingerprint'] == ident.format_fingerprint(ident.fingerprint(cert))
+    assert answer['fingerprint_words'] == ident.fingerprint_words(ident.fingerprint(cert))
+    request = _request(1)
+    node.requests.add(request)
+    assert node.state()['requests'][0]['fingerprint_words'] == ident.fingerprint_words(request.fingerprint)

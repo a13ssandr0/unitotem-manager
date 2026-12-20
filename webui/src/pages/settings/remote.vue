@@ -27,9 +27,9 @@
         <v-alert v-if="state.notice" type="warning" variant="tonal" class="mt-4" closable>{{ state.notice }}</v-alert>
 
         <div class="mt-4 text-caption text-medium-emphasis">
-          This node: <b>{{ state.name }}</b> — certificate fingerprint (SHA-256), to compare when pairing:
+          This node: <b>{{ state.name }}</b> — words to compare when pairing:
         </div>
-        <code class="fingerprint" data-test="own-fingerprint">{{ state.fingerprint }}</code>
+        <FingerprintWords :words="state.fingerprint_words" :hex="state.fingerprint" data-test="own-fingerprint" />
         <div v-if="state.role === 'server' && state.link_port" class="text-caption text-medium-emphasis mt-1">
           Clients connect to port {{ state.link_port }} (mutual TLS: only paired certificates are accepted).
         </div>
@@ -56,7 +56,7 @@
               </v-card-title>
               <v-card-subtitle>{{ client.ip }}:{{ client.port }}</v-card-subtitle>
               <v-card-text class="pb-0">
-                <code class="fingerprint small">{{ client.fingerprint }}</code>
+                <FingerprintWords small :words="client.fingerprint_words" :hex="client.fingerprint" />
                 <v-switch
                   :model-value="client.enabled"
                   color="primary"
@@ -81,13 +81,13 @@
           <v-list>
             <v-list-item v-for="r in state.requests" :key="r.id" :title="r.name" :subtitle="r.ip">
               <template #append>
-                <code class="fingerprint small mr-4">{{ r.fingerprint }}</code>
+                <FingerprintWords small class="mr-4" :words="r.fingerprint_words" :hex="r.fingerprint" />
                 <v-btn color="primary" class="mr-2" @click="api.Settings.Remote.approve_request({client_id: r.id})">Approve</v-btn>
                 <v-btn @click="api.Settings.Remote.reject_request({client_id: r.id})">Reject</v-btn>
               </template>
             </v-list-item>
           </v-list>
-          <div class="text-caption">Approve only if the fingerprint is the one shown on the client's own page.</div>
+          <div class="text-caption">Check these words on the client</div>
         </v-card-text>
       </v-card>
 
@@ -126,7 +126,7 @@
             <v-chip v-if="state.migrating" size="small" color="primary">moving content…</v-chip>
           </div>
           <div v-if="state.server.error" class="text-caption text-error">{{ state.server.error }}</div>
-          <code class="fingerprint small">{{ state.server.fingerprint }}</code>
+          <FingerprintWords small :words="state.server.fingerprint_words" :hex="state.server.fingerprint" />
         </v-card-text>
         <v-card-actions>
           <v-btn color="red" :disabled="state.server.state !== 'connected'" @click="leaveDialog = true">Leave</v-btn>
@@ -141,8 +141,8 @@
           <template v-if="state.pairing">
             <v-alert type="info" variant="tonal">
               Waiting for the administrator of {{ state.pairing.name }} ({{ state.pairing.ip }}) to approve.
-              The server must show this node's fingerprint (above); the server's is:
-              <code class="fingerprint small">{{ state.pairing.fingerprint }}</code>
+              Words of the server:
+              <FingerprintWords small :words="state.pairing.fingerprint_words" :hex="state.pairing.fingerprint" />
             </v-alert>
           </template>
           <template v-else>
@@ -169,11 +169,8 @@
             It cannot be adopted: it must be in client mode and not paired already.
           </div>
           <template v-else>
-            <div class="mt-2">The device presents this certificate. Check that it is exactly what its own Remote page shows:</div>
-            <code class="fingerprint" data-test="probe-fingerprint">{{ probed.fingerprint }}</code>
-            <div class="text-caption mt-2">
-              If it is different, somebody may be in the way: do not continue. Its playlists and uploads will move to this server.
-            </div>
+            <div class="mt-2">Check these words on the device</div>
+            <FingerprintWords :words="probed.fingerprint_words" :hex="probed.fingerprint" data-test="probe-fingerprint" />
           </template>
         </v-card-text>
         <v-card-actions>
@@ -231,6 +228,7 @@
 <script setup>
 import { computed, onUnmounted, ref } from 'vue'
 import { api } from '@/api'
+import FingerprintWords from '@/components/FingerprintWords.vue'
 
 // The failure of a command arrives as a window event (base.vue shows the message); this runs `callback` for the target's failures
 function onApiError(target, callback) {
@@ -240,7 +238,7 @@ function onApiError(target, callback) {
 }
 
 const state = ref({
-  role: null, name: '', fingerprint: '', link_port: null, discovery: true,
+  role: null, name: '', fingerprint: '', fingerprint_words: [], link_port: null, discovery: true,
   clients: [], discovered: [], requests: [], server: null, pairing: null, notice: null, migrating: false,
 })
 
@@ -327,19 +325,5 @@ onApiError('Settings/Remote/probe', () => { probing.value = '' })
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 16px;
-}
-
-.fingerprint {
-  display: block;
-  word-break: break-all;
-  font-size: 0.95rem;
-  padding: 6px 8px;
-  margin: 4px 0;
-  border-radius: 4px;
-  background: rgba(var(--v-theme-on-surface), 0.06);
-}
-
-.fingerprint.small {
-  font-size: 0.72rem;
 }
 </style>
