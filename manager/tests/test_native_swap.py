@@ -14,7 +14,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 os.environ.setdefault('QT_QUICK_BACKEND', 'software')
 os.environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS', '--no-sandbox --disable-gpu')
 
-from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer, QUrl  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer, QUrl  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtQuick import QQuickView  # noqa: E402
 from PySide6.QtWebEngineQuick import QtWebEngineQuick  # noqa: E402
@@ -225,3 +225,32 @@ def test_a_page_that_never_answers_is_shown_after_the_reveal_timeout(bench, serv
     assert wait(lambda: bench.last() not in (None, 'old'), 10)
     first_change = next(t for t, cls in bench.frames if cls != 'old')
     assert 1.3 <= first_change <= 4, bench.frames
+
+
+def show_idle(bench):
+    bench.controller.setIdle('no_assets', {'version': '1.2.3', 'ip': '192.0.2.7'}, '192.0.2.7', 0, 1)
+    bench.controller.showAsset(0, {'src': '', 'container': None, 'fit': 0, 'bg_color': None, 'volume': 1.0, 'muted': False,
+                                   'zoom': 1.0, 'allow_pinch_zoom': False, 'idle': True})
+
+
+def test_image_to_idle_is_revealed_at_once_not_by_the_reveal_timeout(bench):
+    bench.image('old.png')
+    assert bench.settle('old', 5)
+    bench.mark()
+    show_idle(bench)
+    assert wait(lambda: bench.last() not in (None, 'old'), 2), bench.frames     # the reveal timeout is 10 s
+    pane = bench.view.rootObject()
+    assert pane.property('kind') == 'idle'
+    scene = pane.findChild(QObject, "scene")
+    assert scene is not None
+    assert scene.property('item').property('address') == '192.0.2.7'
+    assert scene.property('item').property('sysinfo')['version'] == '1.2.3'
+
+
+def test_page_to_idle_is_revealed_at_once_not_by_the_reveal_timeout(bench, server):
+    bench.web(server + '/old')
+    assert bench.settle('old', 20)
+    bench.mark()
+    show_idle(bench)
+    assert wait(lambda: bench.last() not in (None, 'old'), 2), bench.frames
+    assert bench.view.rootObject().property('kind') == 'idle'

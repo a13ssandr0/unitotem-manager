@@ -44,7 +44,7 @@ Item {
             item.address = Qt.binding(function () { return root.shownAddress })
             if ("time" in item) item.time = Qt.binding(function () { return root.time })
             if ("wifi" in item) item.wifi = Qt.binding(function () { return root.wifi })
-            root.loaded()
+            Qt.callLater(root.loaded)   // after the pane's Connections has the new item as target
         }
         onStatusChanged: if (status === Loader.Error) root.failed("idle scene: " + source)
     }
