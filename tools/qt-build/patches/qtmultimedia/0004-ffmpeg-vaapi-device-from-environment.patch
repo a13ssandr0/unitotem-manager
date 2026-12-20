@@ -31,7 +31,7 @@ device. Without them, with other device types and on other platforms nothing cha
 +    const uint id = digits.size() >= 1 && digits.size() <= 4 ? digits.toUInt(&ok, 16) : 0;
 +    // FFmpeg compares the text with "0x%x" of the PCI vendor id (lower case, no leading zeros)
 +    if (ok && std::all_of(digits.cbegin(), digits.cend(), isHexChar))
-+        av_dict_set(opts, "vendor_id", ("0x" + QByteArray::number(id, 16)).constData(), 0);
++        av_dict_set(opts, "vendor_id", QByteArray::number(id, 16).prepend("0x").constData(), 0);
 +    return *opts != nullptr;
 +}
 +
