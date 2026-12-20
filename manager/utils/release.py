@@ -78,10 +78,6 @@ def version():
     return info()['VERSION_ID']
 
 
-def pretty_name():
-    return info()['PRETTY_NAME']
-
-
 def reload():
     _load.cache_clear()
 

@@ -7,11 +7,7 @@ BOOT_ID = uuid.uuid4().hex[:12]
 
 from pathlib import Path
 
-default_bind = '0.0.0.0'
-default_port = 80
-default_bind_secure = '0.0.0.0'
 default_port_secure = 443
-default_config_file = Path('/etc/unitotem/unitotem.conf')
 envfile = Path('/etc/unitotem/unitotem.env')
 certfile = '/etc/ssl/unitotem.pem'
 keyfile = '/etc/ssl/unitotem.pem'

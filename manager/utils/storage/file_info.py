@@ -2,7 +2,6 @@ from math import ceil
 from os.path import isfile, join, basename, getsize
 from typing import Optional
 
-from PIL import Image
 from pydantic import BaseModel, ConfigDict
 from pymediainfo import MediaInfo
 
@@ -46,18 +45,3 @@ class FileInfo(BaseModel):
     size: str
     mime: Optional[str]
     pages: Optional[int] = None
-
-
-# Adapted from a Stack Overflow answer by Pithikos (CC BY-SA 4.0): https://stackoverflow.com/a/61730849
-def get_dominant_color(pil_img: Image.Image, palette_size=16):
-    # Resize image to speed up processing
-    img = pil_img.copy()
-    img.thumbnail((100, 100))
-    # Reduce colors (uses k-means internally)
-    paletted = img.convert('P', palette=Image.Palette.ADAPTIVE, colors=palette_size)
-    # Find the color that occurs most often
-    palette = paletted.getpalette()
-    color_counts = sorted(paletted.getcolors(), reverse=True)
-    palette_index = color_counts[0][1]
-    dominant_color = palette[palette_index * 3:palette_index * 3 + 3]
-    return hex((dominant_color[0] << 16) + (dominant_color[1] << 8) + dominant_color[2])

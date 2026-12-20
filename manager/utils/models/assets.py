@@ -24,7 +24,6 @@ from api.commons import SHUTDOWN_EVENT
 from utils import constants as const
 from utils.async_timer import Timer
 from utils.environment import environ
-from utils.extras import strtobool
 from utils.objs import parse_datetime
 from utils.models.command_line import cmdargs
 

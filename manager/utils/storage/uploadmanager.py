@@ -65,10 +65,6 @@ class UploadManager(FileSystemEventHandler):
         return {k: v.model_dump() for k, v in self._files_info.items()}
 
     @property
-    def disk_used(self) -> int:
-        return self._disk_used
-
-    @property
     def disk_usedh(self) -> str:
         return human_readable_size(self._disk_used)
 

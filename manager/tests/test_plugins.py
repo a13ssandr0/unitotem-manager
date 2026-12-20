@@ -25,7 +25,6 @@ def fresh(monkeypatch):
 def test_a_plugin_package_is_loaded(tmp_path, fresh):
     make_plugin(tmp_path, 'plug_good', "from utils.plugins import Plugin\nPLUGIN = Plugin(name='good')\n")
     assert [p.name for p in plugins.load(tmp_path)] == ['good']
-    assert plugins.provides('good') and not plugins.provides('other')
 
 
 def test_a_broken_plugin_is_left_out_and_the_others_still_load(tmp_path, fresh):

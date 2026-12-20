@@ -69,11 +69,6 @@ Copyright: 2012 Jeroen Hoekx
 Comment: flatten() is copied from the Ansible filter plugin core.py, https://github.com/ansible/ansible
 License: GPL-3+
 
-Files: manager/utils/storage/file_info.py
-Copyright: 2022-2026 Alessandro Campolo
-Comment: get_dominant_color() is adapted from https://stackoverflow.com/a/61730849 (CC BY-SA 4.0), by Pithikos.
-License: GPL-3+
-
 Files: manager/utils/async_timer.py
 Copyright: 2022-2026 Alessandro Campolo
 Comment: Timer is adapted from https://stackoverflow.com/questions/45419723 (CC BY-SA 3.0), answer 45430833 by Mikhail Gerasimov.

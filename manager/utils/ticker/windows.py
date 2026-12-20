@@ -19,6 +19,3 @@ class WindowTickers:
     def put(self, key: str, settings: TickerSettings):
         layout = self.layouts.get(key)
         self.layouts.put(key, layout.model_copy(update={'ticker': settings}))
-
-    def all_settings(self) -> dict[str, TickerSettings]:
-        return {key: layout.ticker for key, layout in self.layouts.windows.items()}

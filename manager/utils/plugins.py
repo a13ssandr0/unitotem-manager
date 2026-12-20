@@ -104,10 +104,6 @@ def load(directory: Path = PLUGINS_DIR) -> list[Plugin]:
     return loaded
 
 
-def provides(name: str) -> bool:
-    return any(p.name == name for p in loaded)
-
-
 def each(attribute: str):
     """The non-empty `attribute` of every loaded plugin."""
     for plugin in loaded:

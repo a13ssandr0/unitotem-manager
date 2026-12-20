@@ -26,7 +26,6 @@ from hypercorn.asyncio import serve
 from hypercorn.config import Config as HyperConfig
 from jwt import InvalidSignatureError
 from loguru import logger
-from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import FileResponse
 from watchdog.observers import Observer
 import routers

@@ -54,7 +54,6 @@ def test_full_example_is_parsed(tmp_path, monkeypatch):
         'UNITOTEM_ARCH': 'arm64',
     }
     assert release.version() == '2026.12'
-    assert release.pretty_name() == 'UniTotem 2026.12'
 
 
 def test_quoting_comments_and_blank_lines(tmp_path, monkeypatch):
@@ -101,7 +100,6 @@ def test_missing_package_falls_back_to_development(monkeypatch):
 
     monkeypatch.setattr(release, '_package_version', not_installed)
     assert release.version() == 'development'
-    assert release.pretty_name() == 'UniTotem development'
 
 
 def test_env_override_is_read_at_load_time(tmp_path, monkeypatch):
@@ -111,7 +109,6 @@ def test_env_override_is_read_at_load_time(tmp_path, monkeypatch):
     assert release.version() == '2026.12'
     use_file(monkeypatch, second)
     assert release.version() == '2027.01'
-    assert release.pretty_name() == 'UniTotem 2027.01'
 
 
 def test_file_without_version_id_uses_fallback_for_version_fields(tmp_path, monkeypatch):
