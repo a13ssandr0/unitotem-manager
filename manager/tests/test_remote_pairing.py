@@ -248,3 +248,78 @@ def test_probe_requests_and_clients_carry_their_words(node, monkeypatch):
     request = _request(1)
     node.requests.add(request)
     assert node.state()['requests'][0]['fingerprint_words'] == ident.fingerprint_words(request.fingerprint)
+
+
+# ── pairing a known client again, and the discovery list ─────────────────────
+
+def _hello_of(cert, **over):
+    hello = {'v': 1, 'cert': cert, 'name': 'lobby', 'role': 'client', 'adoptable': True, 'web_port': 443, 'link_port': 4443}
+    hello.update(over)
+    return hello
+
+
+def _announce(node, node_id, name='lobby'):
+    from utils.remote.discovery import Announcement
+    node.browser.found[node_id] = Announcement(node_id, name, '192.0.2.7', 443, 4443)
+
+
+def _same_id(monkeypatch, cert, node_id):
+    """The node keeps its id when its certificate is replaced (a reset client): the id of `cert` is `node_id`"""
+    real = ident.node_id
+    monkeypatch.setattr(ident, 'node_id', lambda c: node_id if c == cert else real(c))
+
+
+def _fake_network(node, monkeypatch, cert, calls=None, fail_adopt=False):
+    async def fake_call(host, port, path, body=None):
+        if calls is not None:
+            calls.append(path)
+        if path == '/remote/adopt' and fail_adopt:
+            raise PairingError('refused')
+        return _hello_of(cert)
+    monkeypatch.setattr(pairing, 'call', fake_call)
+
+    async def reload():
+        return None
+    monkeypatch.setattr(node.link, 'reload', reload)
+
+
+def test_discovery_lists_unpaired_announcers_and_known_offline_peers_but_not_connected_ones(node, monkeypatch):
+    offline, online = ident.generate_identity('a')[0], ident.generate_identity('b')[0]
+    node.rm.pin_client(offline, 'lobby', '192.0.2.7')
+    node.rm.pin_client(online, 'hall', '192.0.2.8')
+    monkeypatch.setattr(node.link, 'connected', lambda: {ident.node_id(online)})
+    _announce(node, ident.node_id(offline))
+    _announce(node, ident.node_id(online), 'hall')
+    _announce(node, 'f' * 24, 'new')
+    listed = {d['id']: d for d in node.state()['discovered']}
+    assert set(listed) == {ident.node_id(offline), 'f' * 24}
+    assert listed[ident.node_id(offline)]['known'] is True and listed['f' * 24]['known'] is False
+    assert set(listed['f' * 24]) == {'id', 'name', 'host', 'port', 'known'}
+
+
+def test_pairing_a_known_offline_client_again_converges(node, monkeypatch):
+    old = ident.generate_identity('same')[0]
+    peer = node.rm.pin_client(old, 'lobby', '192.0.2.7')
+    peer.enabled, peer.paired_at = False, 1234.0
+    node.rm.save()
+    peer_id = peer.id
+    node_cert = ident.generate_identity('other')[0]
+    for _ in range(2):                                   # repeating it ends in the same state
+        _fake_network(node, monkeypatch, node_cert)
+        # the node announces under the id derived from its (new) certificate: pairing keys on that id
+        _same_id(monkeypatch, node_cert, peer_id)
+        run(node.adopt('192.0.2.9', 443, ident.format_fingerprint(ident.fingerprint(node_cert))))
+        assert list(node.rm.peers) == [peer_id]
+        now = node.rm.peers[peer_id]
+        assert (now.cert, now.ip, now.enabled, now.paired_at) == (node_cert, '192.0.2.9', False, 1234.0)
+
+
+def test_a_failed_pairing_keeps_the_known_peer(node, monkeypatch):
+    old = ident.generate_identity('a')[0]
+    node_cert = ident.generate_identity('b')[0]
+    peer = node.rm.pin_client(old, 'lobby', '192.0.2.7')
+    _fake_network(node, monkeypatch, node_cert, fail_adopt=True)
+    _same_id(monkeypatch, node_cert, peer.id)
+    with pytest.raises(PairingError):
+        run(node.adopt('192.0.2.9', 443, ident.fingerprint(node_cert)))
+    assert node.rm.peers[peer.id].cert == old and node.rm.peers[peer.id].ip == '192.0.2.7'

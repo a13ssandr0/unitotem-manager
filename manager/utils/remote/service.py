@@ -169,6 +169,7 @@ class RemoteService:
 
         self._reset_committed()
         # pinned first: the client connects the moment it accepts, and must find the door open
+        before = rm.peers.get(hello['node_id'])       # a known node being paired again: same id, new certificate
         peer = rm.pin_client(hello['cert'], hello['name'], host, hello['web_port'])
         self.link.pin(hello['cert'])
         try:
@@ -179,7 +180,10 @@ class RemoteService:
             if answer['fingerprint'] != hello['fingerprint']:
                 raise PairingError('The device changed its certificate while pairing, nothing was paired')
         except Exception:
-            rm.forget_client(peer.id)
+            if before is None:
+                rm.forget_client(peer.id)
+            else:
+                rm.restore_client(before)
             await self.link.reload()
             raise
         self.requests.remove(peer.id)
@@ -559,8 +563,12 @@ class RemoteService:
                 'connected': peer.id in connected, 'fingerprint': ident.format_fingerprint(peer.fingerprint),
                 'fingerprint_words': ident.fingerprint_words(peer.fingerprint),
             } for peer in rm.peers.values()]
-            out['discovered'] = [{'id': a.node_id, 'name': a.name, 'host': a.host, 'port': a.port}
-                                 for a in self.browser.found.values() if a.node_id not in rm.peers]
+            # an announcement is that of an unpaired client: a paired node that is offline and announces itself again
+            # has left (or was reset) and can be paired again ('known'); one that is connected has not, whatever it says
+            out['discovered'] = [{'id': a.node_id, 'name': a.name, 'host': a.host, 'port': a.port,
+                                  'known': a.node_id in rm.peers}
+                                 for a in self.browser.found.values()
+                                 if a.node_id not in rm.peers or a.node_id not in connected]
             out['requests'] = [{
                 'id': r.node_id, 'name': r.name, 'ip': r.ip, 'port': r.web_port,
                 'fingerprint': ident.format_fingerprint(r.fingerprint),

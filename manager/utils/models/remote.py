@@ -133,9 +133,15 @@ class RemoteManager(BaseModel, validate_assignment=True, arbitrary_types_allowed
         """Remember a client's certificate: from now on its connection is accepted."""
         peer_id = ident.node_id(cert)
         peer = Peer(id=peer_id, name=name, cert=cert, ip=ip, port=port)
+        if known := self.peers.get(peer_id):          # pairing again keeps what the administrator set
+            peer.enabled, peer.paired_at = known.enabled, known.paired_at
         self.peers[peer_id] = peer
         self.save()
         return peer
+
+    def restore_client(self, peer: Peer):
+        self.peers[peer.id] = peer
+        self.save()
 
     def forget_client(self, peer_id: str):
         self.peers.pop(peer_id, None)

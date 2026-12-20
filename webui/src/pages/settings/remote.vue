@@ -101,7 +101,8 @@
           <v-list v-else>
             <v-list-item v-for="d in state.discovered" :key="d.id" :title="d.name" :subtitle="`${d.host}:${d.port}`">
               <template #append>
-                <v-btn color="primary" :loading="probing === d.host + ':' + d.port" @click="probe(d.host, d.port)">Adopt</v-btn>
+                <v-chip v-if="d.known" size="small" class="mr-3" data-test="discovered-known">Paired, offline</v-chip>
+                <v-btn color="primary" :loading="probing === d.host + ':' + d.port" @click="probe(d.host, d.port)">{{ d.known ? 'Re-pair' : 'Adopt' }}</v-btn>
               </template>
             </v-list-item>
           </v-list>
@@ -162,7 +163,7 @@
 
     <!-- adoption: the user confirms what the device presents -->
     <v-dialog v-model="adoptDialog" max-width="560">
-      <v-card v-if="probed" title="Adopt this device?">
+      <v-card v-if="probed" :title="probedKnown ? 'Re-pair this device?' : 'Adopt this device?'">
         <v-card-text>
           <div><b>{{ probed.name }}</b> ({{ probed.host }}:{{ probed.port }})</div>
           <div v-if="!probed.adoptable" class="text-error mt-2">
@@ -176,7 +177,7 @@
         <v-card-actions>
           <v-spacer></v-spacer>
           <v-btn @click="adoptDialog = false">Cancel</v-btn>
-          <v-btn color="primary" :disabled="!probed.adoptable" @click="adopt">It is the same, adopt</v-btn>
+          <v-btn color="primary" :disabled="!probed.adoptable" @click="adopt">{{ probedKnown ? 'It is the same, re-pair' : 'It is the same, adopt' }}</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -248,6 +249,7 @@ const serverIp = ref('')
 const serverPort = ref('')
 
 const probed = ref(null)
+const probedKnown = computed(() => !!probed.value && state.value.clients.some(c => c.id === probed.value.node_id))
 const probing = ref('')
 const adoptDialog = ref(false)
 const unpairDialog = ref(false)
