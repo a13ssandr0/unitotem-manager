@@ -70,6 +70,48 @@ def test_discover_and_assign(tmp_path):
     assert brightness.assign(['DSI-1', 'eDP-1'], only) == {}      # ambiguous: no guess
 
 
+def _hybrid_tree(root):
+    """A hybrid laptop: two ACPI video backlights that name a GPU (not a connector), the panel on the Intel GPU, a VGA connector on the AMD GPU."""
+    intel = root / 'devices' / 'pci0000:00' / '0000:00:02.0'
+    amd = root / 'devices' / 'pci0000:00' / '0000:00:01.0' / '0000:01:00.0'
+    (intel / 'drm' / 'card1' / 'card1-LVDS-1').mkdir(parents=True)
+    (amd / 'drm' / 'card0' / 'card0-VGA-1').mkdir(parents=True)
+    (root / 'drm').mkdir(parents=True)
+    (root / 'drm' / 'card1-LVDS-1').symlink_to(intel / 'drm' / 'card1' / 'card1-LVDS-1')
+    (root / 'drm' / 'card0-VGA-1').symlink_to(amd / 'drm' / 'card0' / 'card0-VGA-1')
+    for name, gpu in (('acpi_video0', amd), ('acpi_video1', intel)):
+        d = root / 'class' / name
+        d.mkdir(parents=True)
+        (d / 'type').write_text('firmware')
+        (d / 'max_brightness').write_text('15')
+        (d / 'brightness').write_text('15')
+        (d / 'device').symlink_to(gpu)
+    return intel, amd
+
+
+def test_acpi_backlights_naming_a_gpu_go_to_the_panel_of_that_gpu(tmp_path):
+    _hybrid_tree(tmp_path)
+    found = brightness.discover(tmp_path / 'class')
+    assert {b.name: b.pci for b in found} == {'acpi_video0': '0000:01:00.0', 'acpi_video1': '0000:00:02.0'}
+    pci = brightness.connector_devices(tmp_path / 'drm')
+    assert pci == {'LVDS-1': '0000:00:02.0', 'VGA-1': '0000:01:00.0'}
+    assigned = brightness.assign(['LVDS-1', 'VGA-1'], found, pci)
+    assert assigned['LVDS-1'].name == 'acpi_video1'
+    assert 'VGA-1' not in assigned                      # an external output has no backlight
+    assert brightness.assign(['LVDS-1', 'VGA-1'], found) == {}      # without the GPU map nothing is guessed (two unnamed devices)
+
+
+def test_two_panels_on_one_gpu_are_not_guessed(tmp_path):
+    _hybrid_tree(tmp_path)
+    found = brightness.discover(tmp_path / 'class')
+    pci = {'LVDS-1': '0000:00:02.0', 'eDP-1': '0000:00:02.0'}
+    assert brightness.assign(['LVDS-1', 'eDP-1'], found, pci) == {}
+
+
+def test_missing_drm_dir_gives_no_connectors(tmp_path):
+    assert brightness.connector_devices(tmp_path / 'absent') == {}
+
+
 def test_backlight_read_write_clamps(tmp_path):
     _make(tmp_path, 'bl', 'raw', 10, 4, actual=False)
     bl = brightness.discover(tmp_path / 'class')[0]
@@ -174,6 +216,8 @@ def rig(monkeypatch, tmp_path):
 def _discover_fixture(monkeypatch, tmp_path):
     real = brightness.discover
     monkeypatch.setattr(brightness, 'discover', lambda root=None: real(tmp_path / 'class'))
+    real_devices = brightness.connector_devices
+    monkeypatch.setattr(brightness, 'connector_devices', lambda root=None: {} if root is None else real_devices(root))
 
 
 def run(coro):

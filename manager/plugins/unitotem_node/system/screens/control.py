@@ -128,7 +128,7 @@ async def screens() -> list[dict]:
     _adopt_renamed(list(x_outputs))
     tools = await _tools()
     names = list(x_outputs) + [n for n in screen_control.outputs if n not in x_outputs]
-    backlights = brightness.assign(names, await asyncio.to_thread(brightness.discover))
+    backlights = brightness.assign(names, await asyncio.to_thread(brightness.discover), await asyncio.to_thread(brightness.connector_devices))
     gone = [n for n in _commanded_off if n not in x_outputs]
     for name in gone:
         _commanded_off.pop(name)        # the link dropped: the monitor was switched on again (or is gone)
@@ -444,7 +444,7 @@ async def _brightness_context(name: str):
     outputs = await wayland.outputs()
     x = next((o for o in outputs if o.name == name), None)
     names = [o.name for o in outputs] + ([name] if x is None else [])
-    bl = brightness.assign(names, await asyncio.to_thread(brightness.discover)).get(name)
+    bl = brightness.assign(names, await asyncio.to_thread(brightness.discover), await asyncio.to_thread(brightness.connector_devices)).get(name)
     return cfg, x, bl, await ddc_ctl.available()
 
 

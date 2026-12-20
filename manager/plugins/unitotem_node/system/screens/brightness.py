@@ -25,6 +25,8 @@ _NAME_RE = re.compile(r'[A-Za-z0-9_.:-]{1,64}')
 _TYPE_RANK = {'firmware': 0, 'platform': 1, 'raw': 2}
 _INTERNAL = ('eDP', 'LVDS', 'DSI')
 _CARD_RE = re.compile(r'card\d+-(.+)')
+_PCI_RE = re.compile(r'[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]')
+DRM_DIR = Path('/sys/class/drm')
 
 DDC_INTERVAL = 0.25         # a DDC write takes 0.1 s to 1 s: at most four per second per monitor
 BACKLIGHT_INTERVAL = 0.05
@@ -55,6 +57,7 @@ class Backlight:
     type: str
     max: int
     connector: Optional[str]    # DRM connector the device hangs off, when the kernel says so
+    pci: Optional[str] = None   # PCI address of the GPU it belongs to (ACPI video devices name a GPU, not a connector)
 
 
 def _int(path: Path) -> Optional[int]:
@@ -62,6 +65,33 @@ def _int(path: Path) -> Optional[int]:
         return int(path.read_text().strip())
     except (OSError, ValueError):
         return None
+
+
+def _pci_of(path: Path) -> Optional[str]:
+    """The PCI address of the device a sysfs path belongs to: the last PCI-looking component of its resolved path (a GPU behind a bridge
+    has the bridge before it)."""
+    try:
+        parts = path.resolve().parts
+    except OSError:
+        return None
+    found = [part for part in parts if _PCI_RE.fullmatch(part)]
+    return found[-1] if found else None
+
+
+def connector_devices(root: Optional[Path] = None) -> dict[str, str]:
+    """DRM connector name -> PCI address of the GPU that owns it, from /sys/class/drm."""
+    root = DRM_DIR if root is None else root
+    result = {}
+    try:
+        entries = sorted(root.iterdir())
+    except OSError:
+        return result
+    for entry in entries:
+        match = _CARD_RE.fullmatch(entry.name)
+        pci = _pci_of(entry) if match else None
+        if match and pci:
+            result[match.group(1)] = pci
+    return result
 
 
 def discover(root: Optional[Path] = None) -> list[Backlight]:
@@ -89,16 +119,28 @@ def discover(root: Optional[Path] = None) -> list[Backlight]:
             connector = match.group(1) if match else None
         except OSError:
             pass
-        found.append(Backlight(entry.name, entry, kind, raw_max, connector))
+        found.append(Backlight(entry.name, entry, kind, raw_max, connector, _pci_of(entry / 'device')))
     return found
 
 
-def assign(outputs: list[str], backlights: list[Backlight]) -> dict[str, Backlight]:
-    """The backlight of each output. Matched by connector name; a device that names no connector goes to the only internal output
-    (eDP, LVDS, DSI) when there is exactly one such output and exactly one such device. Several devices on one connector: the best type."""
+def assign(outputs: list[str], backlights: list[Backlight], connector_pci: Optional[dict[str, str]] = None) -> dict[str, Backlight]:
+    """The backlight of each output. Matched by connector name; a device that names a GPU (ACPI video) goes to the only internal output
+    (eDP, LVDS, DSI) of that GPU (`connector_pci`: connector -> PCI address, from `connector_devices`), the best type when several
+    devices name it; a device that names nothing goes to the only internal output when there is exactly one such output and exactly
+    one such device. Several devices on one connector: the best type."""
     result: dict[str, Backlight] = {}
     for name in outputs:
         mine = sorted((b for b in backlights if b.connector == name), key=lambda b: (_TYPE_RANK.get(b.type, 3), b.name))
+        if mine:
+            result[name] = mine[0]
+    pci_of_output = connector_pci or {}
+    for name in outputs:
+        pci = pci_of_output.get(name)
+        if name in result or not pci or not name.startswith(_INTERNAL):
+            continue
+        if sum(1 for n in outputs if n.startswith(_INTERNAL) and pci_of_output.get(n) == pci) != 1:
+            continue                    # two panels on one GPU: the device cannot tell which is which
+        mine = sorted((b for b in backlights if b.connector is None and b.pci == pci), key=lambda b: (_TYPE_RANK.get(b.type, 3), b.name))
         if mine:
             result[name] = mine[0]
     unnamed = [b for b in backlights if b.connector is None]
