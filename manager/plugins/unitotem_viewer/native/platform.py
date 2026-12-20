@@ -1,6 +1,7 @@
 """
 Qt platform setup of the native viewer, done before the application object exists (Qt reads all of it at construction):
 
+  - the VA-API render node of the display GPU on hybrid-GPU PCs (`select_vaapi_device`, docs/manager/native-viewer.md);
   - the Wayland platform plugin (`QT_QPA_PLATFORM`, unless the caller chose another, as the tests do with `offscreen`);
   - `Qt.AA_ShareOpenGLContexts`, which QtWebEngine requires, and `QtWebEngineQuick.initialize()` before the application;
   - an OpenGL ES surface format on a Raspberry Pi 4 or older: VC4 (Pi 3 and older) has no one- or two-channel textures, so planar
@@ -52,10 +53,36 @@ def limit_zero_copy(environ: Optional[dict] = None, es_board: Optional[bool] = N
     return True
 
 
+def select_vaapi_device(environ: Optional[dict] = None, sys_drm: str = '/sys/class/drm',
+                        pi_board_path: str = '/proc/device-tree/compatible') -> Optional[str]:
+    """On a PC with several render nodes, tell Qt Multimedia's FFmpeg backend (patch 0004) to open the VA-API node of the GPU
+    that drives the screen: UNITOTEM_VAAPI_KERNEL_DRIVER. Sysfs only, no GPU is opened. An explicit value is kept; nothing is
+    set on a single-GPU PC, a Raspberry Pi or when the display GPU cannot be told apart. Returns the driver set, or None."""
+    environ = os.environ if environ is None else environ
+    if environ.get('UNITOTEM_VAAPI_KERNEL_DRIVER') or environ.get('UNITOTEM_VAAPI_VENDOR_ID'):
+        return None
+    try:
+        with open(pi_board_path, 'rb') as file:
+            if b'raspberrypi' in file.read():
+                return None
+    except OSError:
+        pass
+    from utils.system.vaapi import display_kernel_driver
+    driver, reason = display_kernel_driver(sys_drm)
+    if driver is None:
+        if reason.startswith('several'):
+            logger.info(f'VA-API device left to FFmpeg: {reason}')
+        return None
+    environ['UNITOTEM_VAAPI_KERNEL_DRIVER'] = driver
+    logger.info(f'VA-API device: the render node of the display GPU (kernel driver {driver})')
+    return driver
+
+
 def configure():
     """Platform, GL context, QtWebEngine: call once, before QApplication is created."""
     os.environ.setdefault('QT_QPA_PLATFORM', 'wayland')
     limit_zero_copy()
+    select_vaapi_device()
     from PySide6.QtCore import QCoreApplication, Qt
     from PySide6.QtGui import QSurfaceFormat
     QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)

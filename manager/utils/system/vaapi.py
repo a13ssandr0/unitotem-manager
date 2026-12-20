@@ -6,12 +6,14 @@ is answered by asking libva itself (libva.so.2 + libva-drm.so.2 through ctypes, 
 VAEntrypointVLD ones (decoding). Debian ships the same libraries and drivers (libva2, libva-drm2, intel-media-va-driver,
 i965-va-driver, mesa-va-drivers); this module only calls them.
 
-Probing wakes the GPU and may hang on a runtime-suspended or broken node, so every node is probed in its own daemon thread
-with a timeout, and the result is cached for the whole manager run: `probe_nodes(refresh=True)` repeats it on user request.
+Probing wakes the GPU and may hang on a broken node, so every node is probed in its own daemon thread with a timeout, and
+the result is cached for the whole manager run: `probe_nodes(refresh=True)` repeats it on user request. A node whose GPU
+is runtime-suspended and does not drive the screen is never opened, refresh included: waking such a GPU (a hybrid laptop's
+second GPU) can log a failed resume; it is reported with `suspended: true`.
 Enum values are ported from libva's va/va.h (https://github.com/intel/libva/blob/master/va/va.h).
 """
 
-__all__ = ["probe_nodes", "codecs_from_profiles", "describe_node", "VAEntrypointVLD"]
+__all__ = ["probe_nodes", "is_suspended", "codecs_from_profiles", "describe_node", "display_kernel_driver", "VAEntrypointVLD"]
 
 import ctypes
 import os
@@ -161,8 +163,52 @@ def describe_node(node: str, sys_drm: str = _SYS_DRM) -> dict:
     return {"kernel_driver": driver, "pci_vendor": vendor, "pci_device": device, "name": name, "drives_screen": drives}
 
 
+# Kernel drivers whose sysfs name equals the DRM driver name that FFmpeg's `kernel_driver` option compares (drmGetVersion);
+# others (nvidia: "nvidia-drm", virtio: "virtio_gpu") would match no node.
+_FFMPEG_DRIVER_NAMES = ("i915", "xe", "amdgpu", "radeon", "nouveau")
+
+
+def display_kernel_driver(sys_drm: str = _SYS_DRM) -> tuple:
+    """(kernel driver, reason) for FFmpeg's VA-API node choice on a PC with several render nodes, from sysfs only.
+
+    The driver is the one of the GPU behind a connected connector (boot_vga=1 first when several are connected); None, with
+    the reason, when there is a single render node, no connected connector has a render node, the driver is not in
+    `_FFMPEG_DRIVER_NAMES`, or another render node uses the same driver (the driver name cannot tell them apart)."""
+    try:
+        nodes = sorted(os.path.basename(p) for p in glob(os.path.join(sys_drm, "renderD[0-9]*")))
+        if len(nodes) < 2:
+            return None, "fewer than two render nodes"
+        pci = {n: os.path.realpath(os.path.join(sys_drm, n, "device")) for n in nodes}
+        drivers = {n: describe_node(n, sys_drm)["kernel_driver"] for n in nodes}
+        connected = []
+        for status in sorted(glob(os.path.join(sys_drm, "card[0-9]*-*", "status"))):
+            card = os.path.basename(os.path.dirname(status)).split("-", 1)[0]
+            if _read(status) == "connected":
+                connected.append(os.path.realpath(os.path.join(sys_drm, card, "device")))
+        shown = [n for n in nodes if pci[n] in connected]
+        if not shown:
+            return None, "no connected connector on a render node"
+        shown.sort(key=lambda n: _read(os.path.join(pci[n], "boot_vga")) != "1")
+        driver = drivers[shown[0]]
+        if driver not in _FFMPEG_DRIVER_NAMES:
+            return None, f"driver '{driver}' is not selectable by name"
+        if sum(1 for d in drivers.values() if d == driver) > 1:
+            return None, f"several render nodes use {driver}"
+        return driver, ""
+    except OSError as exc:
+        return None, f"sysfs unreadable: {exc.__class__.__name__}"
+
+
+def is_suspended(node: str, sys_drm: str = _SYS_DRM) -> bool:
+    """Whether the node's GPU is runtime-suspended (sysfs power/runtime_status); reading it does not wake the device."""
+    return _read(os.path.join(sys_drm, node, "device", "power", "runtime_status")) == "suspended"
+
+
 def _probe_one(lib, node: str, dev_dir: str, sys_drm: str, timeout: float) -> dict:
-    entry = {"node": node, **describe_node(node, sys_drm), "va_driver": "", "codecs": []}
+    entry = {"node": node, **describe_node(node, sys_drm), "va_driver": "", "codecs": [], "suspended": False}
+    if not entry["drives_screen"] and is_suspended(node, sys_drm):
+        entry["suspended"] = True
+        return entry
     box: dict = {}
 
     def work():
@@ -207,7 +253,7 @@ def probe_nodes(refresh: bool = False, *, loader: Callable = _load_libva, dev_di
         for node in nodes:
             if lib is None:
                 result.append({"node": node, **describe_node(node, sys_drm), "va_driver": "", "codecs": [],
-                               "error": "libva missing"})
+                               "suspended": False, "error": "libva missing"})
             else:
                 result.append(_probe_one(lib, node, dev_dir, sys_drm, timeout))
         if use_cache:

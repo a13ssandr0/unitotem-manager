@@ -206,3 +206,46 @@ def test_api_video_decoders_shape(monkeypatch):
     assert isinstance(r1, WSBroadcast) and r1.kwargs == {"nodes": sample}
     assert seen == [False, True] and r2.kwargs == {"nodes": sample}
 
+
+
+def set_runtime(sysd, node, status):
+    power = sysd / node / "device" / "power"
+    power.mkdir(exist_ok=True)
+    (power / "runtime_status").write_text(status + "\n")
+
+
+class OpenLog:
+    def __init__(self):
+        self.paths = []
+
+    def __call__(self, lib, path):
+        self.paths.append(os.path.basename(path))
+        return {"vendor": "v", "decode_profiles": [H264_MAIN]}
+
+
+def test_suspended_non_display_node_is_not_opened(monkeypatch, tmp_path):
+    dev, sysd = make_tree(tmp_path)
+    set_runtime(sysd, "renderD128", "suspended")
+    set_runtime(sysd, "renderD129", "active")
+    log = OpenLog()
+    monkeypatch.setattr(vaapi, "_query_node", log)
+    for refresh in (False, True):
+        nodes = vaapi.probe_nodes(refresh, loader=lambda: object(), dev_dir=str(dev), sys_drm=str(sysd), use_cache=False)
+        assert nodes[0]["suspended"] is True and nodes[0]["codecs"] == [] and "error" not in nodes[0]
+        assert nodes[1]["suspended"] is False and nodes[1]["codecs"] == ["H.264"]
+    assert log.paths == ["renderD129", "renderD129"]
+
+
+def test_suspended_display_node_is_still_probed(monkeypatch, tmp_path):
+    dev, sysd = make_tree(tmp_path)
+    set_runtime(sysd, "renderD129", "suspended")
+    log = OpenLog()
+    monkeypatch.setattr(vaapi, "_query_node", log)
+    nodes = vaapi.probe_nodes(loader=lambda: object(), dev_dir=str(dev), sys_drm=str(sysd), use_cache=False)
+    assert "renderD129" in log.paths and nodes[1]["suspended"] is False and nodes[1]["codecs"] == ["H.264"]
+
+
+def test_is_suspended_reads_runtime_status(tmp_path):
+    dev, sysd = make_tree(tmp_path)
+    set_runtime(sysd, "renderD128", "suspended")
+    assert vaapi.is_suspended("renderD128", str(sysd)) and not vaapi.is_suspended("renderD129", str(sysd))

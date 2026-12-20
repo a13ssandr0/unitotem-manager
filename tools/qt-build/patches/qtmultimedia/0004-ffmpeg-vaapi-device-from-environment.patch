@@ -1,0 +1,48 @@
+Subject: [PATCH 4/4] FFmpeg backend: open the VA-API device of the GPU named in the environment
+
+libavutil opens the first DRM render node when no device is given, which on a hybrid-GPU PC may
+not be the GPU that drives the screen. UNITOTEM_VAAPI_KERNEL_DRIVER and UNITOTEM_VAAPI_VENDOR_ID
+are passed to av_hwdevice_ctx_create as the kernel_driver and vendor_id options of the VA-API
+device. Without them, with other device types and on other platforms nothing changes.
+
+--- a/src/plugins/multimedia/ffmpeg/qffmpeghwaccel.cpp
++++ b/src/plugins/multimedia/ffmpeg/qffmpeghwaccel.cpp
+@@ -62,11 +62,37 @@
+ #endif
+ };
+ 
++// Hybrid-GPU PCs: libavutil opens the first DRM render node for VA-API, which may not be the GPU
++// that drives the screen. UNITOTEM_VAAPI_KERNEL_DRIVER ([a-z0-9_]{1,32}) or UNITOTEM_VAAPI_VENDOR_ID
++// (0x and 1 to 4 hex digits) make it open the render node of that kernel driver or PCI vendor.
++static bool setVaapiDeviceOptions(AVDictionary **opts)
++{
++    const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
++    const auto isDriverChar = [&](char c) { return (c >= 'a' && c <= 'z') || isDigit(c) || c == '_'; };
++    const auto isHexChar = [&](char c) { return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); };
++    const QByteArray driver = qgetenv("UNITOTEM_VAAPI_KERNEL_DRIVER");
++    if (!driver.isEmpty() && driver.size() <= 32
++        && std::all_of(driver.cbegin(), driver.cend(), isDriverChar)) {
++        av_dict_set(opts, "kernel_driver", driver.constData(), 0);
++    }
++
++    const QByteArray vendor = qgetenv("UNITOTEM_VAAPI_VENDOR_ID");
++    const QByteArray digits = vendor.startsWith("0x") ? vendor.mid(2) : QByteArray();
++    bool ok = false;
++    const uint id = digits.size() >= 1 && digits.size() <= 4 ? digits.toUInt(&ok, 16) : 0;
++    // FFmpeg compares the text with "0x%x" of the PCI vendor id (lower case, no leading zeros)
++    if (ok && std::all_of(digits.cbegin(), digits.cend(), isHexChar))
++        av_dict_set(opts, "vendor_id", ("0x" + QByteArray::number(id, 16)).constData(), 0);
++    return *opts != nullptr;
++}
++
+ static AVBufferUPtr loadHWContext(AVHWDeviceType type)
+ {
+     AVBufferRef *hwContext = nullptr;
+     qCDebug(qLHWAccel) << "    Checking HW context:" << type;
+-    int ret = av_hwdevice_ctx_create(&hwContext, type, nullptr, nullptr, 0);
++    AVDictionaryHolder vaapiOptions;
++    const bool selectVaapiDevice = type == AV_HWDEVICE_TYPE_VAAPI && setVaapiDeviceOptions(vaapiOptions);
++    int ret = av_hwdevice_ctx_create(&hwContext, type, nullptr, selectVaapiDevice ? vaapiOptions.opts : nullptr, 0);
+ 
+     if (ret == 0) {
+         qCDebug(qLHWAccel) << "    Using above hw context.";
