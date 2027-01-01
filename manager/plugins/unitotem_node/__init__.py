@@ -123,7 +123,20 @@ def on_startup(loop):
         logger.exception('Benchmark recovery failed')
     from .system import vnc
     vnc.sweep_stale()       # a screen capture left behind by a manager that was killed
+    async def audio_at_start():
+        """Make the sound server match the outputs that are to be kept active."""
+        from .api.audio import Audio
+        from .system import audio_keep
+
+        try:
+            if await audio_keep.converge():
+                reply = Audio(None, None).devices()
+                await WS.broadcast('Settings/Audio/devices', **reply.kwargs)
+        except Exception:
+            logger.exception('Keeping the audio outputs active failed')
+
     loop.create_task(screens_at_start(), name='screens_at_start')
+    asyncio.run_coroutine_threadsafe(audio_at_start(), loop)
     loop.create_task(touch_at_start(), name='touch_at_start')
     loop.create_task(run_timers(), name='timers')
     loop.create_task(suspend.watch_sleep(), name='sleep_watch')
@@ -252,6 +265,24 @@ def _export_audio():
         return None         # no sound server on this machine
 
 
+def _export_audio_keep():
+    from .models.audio_keep import audio_keep
+    return list(audio_keep.outputs)
+
+
+async def _restore_audio_keep(names, _version):
+    """Names of outputs this machine does not have are kept: their rule matches nothing."""
+    from .system.audio_keep import set_outputs
+    if not isinstance(names, list):
+        raise ValueError('The outputs kept active are not a list')
+    await set_outputs(names)
+
+
+async def _reset_audio_keep():
+    from .system.audio_keep import set_outputs
+    await set_outputs([])
+
+
 def _export_timers():
     from .models.timers import timer_manager
     return [t.model_dump() for t in timer_manager.timers.values()]
@@ -361,6 +392,8 @@ def _reset_screens():
 BACKUP = (
     BackupPart('hostname', 'Hostname', lambda: socket.gethostname(), _restore_hostname),
     BackupPart('audio', 'Default audio device', _export_audio, _restore_audio),
+    BackupPart('audio_keep_active', 'Audio outputs kept active', _export_audio_keep, _restore_audio_keep,
+               _reset_audio_keep),
     BackupPart('timers', 'Timers', _export_timers, _restore_timers, _reset_timers),
     BackupPart('touch', 'Touch screens (mapping, orientation, calibration)', _export_touch, _restore_touch, _reset_touch),
     BackupPart('screens', 'Screen power and control', _export_screens, _restore_screens, _reset_screens),

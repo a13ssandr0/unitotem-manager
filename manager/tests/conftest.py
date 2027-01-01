@@ -70,3 +70,18 @@ def _users_file_in_tmp(tmp_path, monkeypatch):
     """users.json (and security.json beside it) never resolve to the real /etc/unitotem during a test."""
     from utils.models.command_line import cmdargs
     monkeypatch.setitem(cmdargs.__dict__, 'users_file', tmp_path / 'etc-users.json')
+
+
+@pytest.fixture(autouse=True)
+def _wireplumber_in_tmp(tmp_path, monkeypatch):
+    """"Keep output active" never writes into the real home or restarts the real WirePlumber during a test."""
+    try:
+        from unitotem_node.system import audio_keep
+    except ImportError:
+        return
+
+    async def no_restart():
+        raise AssertionError('a test restarted WirePlumber without mocking it')
+
+    monkeypatch.setattr(audio_keep, 'CONF_FILE', tmp_path / 'wireplumber.conf.d' / '50-unitotem-keep-active.conf')
+    monkeypatch.setattr(audio_keep, '_restart_wireplumber', no_restart)

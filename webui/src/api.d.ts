@@ -87,6 +87,8 @@ export interface Api {
       devices: ApiCall<Record<string, never>>
       /** [requires: audio] */
       set_default_device: ApiCall<{ device: string }>
+      /** Keep an output active (never suspended). `device` is one of the listed outputs. [requires: audio] */
+      set_keep_active: ApiCall<{ device: string; keep_active: boolean }>
       /** `device` None means the default one. [requires: audio] */
       set_mute: ApiCall<{ mute: boolean; device?: null | string }>
       /** `device` None means the default one. Volume is a 0.0-1.0 level: values outside it are clamped; NaN, infinity and [requires: audio] */

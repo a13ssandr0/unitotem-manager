@@ -48,7 +48,7 @@ def run(awaitable):
 
 def test_the_node_parts_are_the_plugin_backup(node):
     keys = [p.key for p in node.plugin.BACKUP]
-    assert keys == ['hostname', 'audio', 'timers', 'touch', 'screens']
+    assert keys == ['hostname', 'audio', 'audio_keep_active', 'timers', 'touch', 'screens']
     assert node.plugin.PLUGIN.backup is node.plugin.BACKUP
 
 

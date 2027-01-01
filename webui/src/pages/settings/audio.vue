@@ -8,6 +8,7 @@
     >
       <v-card-text v-if="audioDevices.available === false">
         <v-alert type="info" variant="tonal">No sound server is running on this device.</v-alert>
+        <v-switch label="Keep output active" disabled hide-details/>
       </v-card-text>
       <v-list v-else>
         <v-radio-group v-model="audioDevices.default" @update:model-value="setDefaultDevice">
@@ -44,6 +45,14 @@
                   style="width: 3ch; text-align: right;"
                 >{{ Math.round(device.volume*100) }}</span>
               </div>
+              <v-switch
+                v-model="device.keep_active"
+                label="Keep output active"
+                color="primary"
+                style="padding-left: 32px"
+                hide-details
+                @update:model-value="setKeepActive(device)"
+              />
             </div>
           </v-list-item>
         </v-radio-group>
@@ -63,6 +72,10 @@ const setDefaultDevice = (deviceName) => {
 
 const setVolume = (device) => {
   api.Settings.Audio.set_volume({device: device.name, volume: device.volume})
+}
+
+const setKeepActive = (device) => {
+  api.Settings.Audio.set_keep_active({device: device.name, keep_active: device.keep_active})
 }
 
 const toggleMute = (device) => {
