@@ -1,3 +1,9 @@
+unitotem-manager (2027.01) stable; urgency=medium
+
+  * Keep output active audio setting and the changes since 2026.12
+
+ -- Alessandro Campolo <campolo.alex@gmail.com>  Fri, 01 Jan 2027 13:16:55 +0100
+
 unitotem-manager (2026.12~dev20) stable; urgency=medium
 
   * Cleanup, word fingerprints for pairing, default playlist named after the hostname, Files card click opens the preview, Re-pair of known clients
